@@ -10,8 +10,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[api,dev]"
       - name: Lint
         run: ruff check .
+      - name: Compile check
+        run: python -m compileall -q src tests scripts backend
       - name: Test
         run: pytest -q
