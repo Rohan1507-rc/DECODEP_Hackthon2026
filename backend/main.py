@@ -1,0 +1,392 @@
+"""FastAPI application for MULEGUARD AI (Stages 2–3 foundation).
+
+Exposes health, system status, dataset metadata, frozen model registry,
+inference-only detection runs, paginated run predictions, and explicit
+training-only audit reference labels.
+"""
+
+from __future__ import annotations
+
+import uuid
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import AUDIT_LABEL_WARNING, SCORE_DISPLAY_LABEL, Settings, load_settings
+from .db import MetadataStore, utc_now_iso
+from .duck import DuckDataService
+from .inference import InferenceService, RunConflictError, register_available_models
+from .logging_setup import configure_logging, get_logger
+from .schemas import (
+    AuditReferenceItem,
+    AuditReferenceResponse,
+    CreateRunRequest,
+    DatasetMetadataResponse,
+    HealthResponse,
+    ModelListResponse,
+    ModelSummary,
+    PredictionItem,
+    PredictionListResponse,
+    RunListResponse,
+    RunRecord,
+    SystemStatusResponse,
+)
+
+logger = get_logger("api")
+
+
+def _to_model_summary(record: dict, models_dir) -> ModelSummary:
+    m = record["manifest"]
+    cv = m.get("cv_metrics") or {}
+    agg = cv.get("aggregate_mean_std") or {}
+    art_name = str(m.get("artifact_filename", ""))
+    art_present = bool(art_name) and (models_dir / art_name).is_file()
+    return ModelSummary(
+        model_id=m["model_id"],
+        model_version=m["model_version"],
+        display_name=m["display_name"],
+        algorithm=m["algorithm"],
+        feature_version=m["feature_version"],
+        feature_list_sha256=m["feature_list_sha256"],
+        n_numeric_features=int(m["n_numeric_features"]),
+        n_categorical_features=int(m["n_categorical_features"]),
+        n_total_features=int(m["n_total_features"]),
+        is_default=bool(m.get("is_default", False)),
+        score_display_label=m.get("score_display_label", SCORE_DISPLAY_LABEL),
+        calibration_status=m.get("calibration_status", "uncalibrated"),
+        calibration_warning=m.get(
+            "calibration_warning",
+            "Scores are uncalibrated ranking outputs, NOT probabilities of criminal activity.",
+        ),
+        artifact_present=art_present,
+        train_account_count=int(m.get("train_account_count", 0)),
+        train_positive_count=int(m.get("train_positive_count", 0)),
+        trained_at=str(m.get("trained_at", "")),
+        cv_roc_auc_mean=(agg.get("roc_auc") or {}).get("mean"),
+        cv_roc_auc_std=(agg.get("roc_auc") or {}).get("std"),
+        cv_pr_auc_mean=(agg.get("pr_auc") or {}).get("mean"),
+        cv_pr_auc_std=(agg.get("pr_auc") or {}).get("std"),
+        cv_f1_mean=(agg.get("f1") or {}).get("mean"),
+        notes=m.get("notes"),
+    )
+
+
+def _to_run_record(row: dict, runs_dir) -> RunRecord:
+    snap = row.get("snapshot_filename")
+    snap_ok = bool(snap) and (runs_dir / str(snap)).is_file()
+    return RunRecord(
+        run_id=row["run_id"],
+        dataset_id=row["dataset_id"],
+        model_id=row["model_id"],
+        model_version=row["model_version"],
+        feature_version=row["feature_version"],
+        dataset_sha256=row["dataset_sha256"],
+        status=row["status"],
+        progress_pct=int(row["progress_pct"]),
+        total_accounts=int(row["total_accounts"]),
+        train_oof_count=int(row["train_oof_count"]),
+        test_scored_count=int(row["test_scored_count"]),
+        zero_tx_count=int(row["zero_tx_count"]),
+        error_message=row.get("error_message"),
+        started_at=row["started_at"],
+        completed_at=row.get("completed_at"),
+        score_display_label=SCORE_DISPLAY_LABEL,
+        snapshot_available=snap_ok,
+    )
+
+
+def bootstrap_app_state(app: FastAPI, settings: Settings) -> None:
+    store = MetadataStore(settings.sqlite_path)
+    duck = DuckDataService(settings)
+    inference = InferenceService(settings, store, duck)
+    store.init_schema()
+
+    if settings.transactions_parquet.is_file() and settings.account_features_parquet.is_file():
+        try:
+            meta = duck.read_dataset_metadata()
+            meta["updated_at"] = utc_now_iso()
+            store.upsert_dataset(meta)
+        except Exception as exc:
+            logger.warning(
+                "Dataset bootstrap failed", extra={"extra_fields": {"error": str(exc)}}
+            )
+    register_available_models(settings, store)
+
+    app.state.settings = settings
+    app.state.store = store
+    app.state.duck = duck
+    app.state.inference = inference
+
+
+def create_app(settings: Settings | None = None, run_async_jobs: bool = True) -> FastAPI:
+    cfg = settings or load_settings()
+    configure_logging(cfg.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        bootstrap_app_state(app, cfg)
+        logger.info(
+            "Backend started",
+            extra={"extra_fields": {"env": cfg.environment, "version": cfg.app_version}},
+        )
+        yield
+
+    app = FastAPI(
+        title=cfg.app_name,
+        version=cfg.app_version,
+        description="Local financial-crime investigation API (Stage 2–3 foundation).",
+        lifespan=lifespan,
+    )
+    app.state.run_async_jobs = run_async_jobs
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(cfg.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", "Accept"],
+    )
+
+    @app.middleware("http")
+    async def attach_request_id(request: Request, call_next):
+        req_id = uuid.uuid4().hex[:10]
+        request.state.request_id = req_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": "validation_error",
+                "detail": "Request parameters failed validation.",
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
+
+    @app.exception_handler(HTTPException)
+    async def http_error_handler(request: Request, exc: HTTPException):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": f"http_{exc.status_code}",
+                "detail": str(exc.detail),
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception):
+        req_id = getattr(request.state, "request_id", None)
+        logger.exception(
+            "Unhandled API error",
+            extra={"extra_fields": {"request_id": req_id, "path": request.url.path}},
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "internal_server_error",
+                "detail": "An unexpected internal error occurred.",
+                "request_id": req_id,
+            },
+        )
+
+    @app.get("/api/health", response_model=HealthResponse)
+    def health(request: Request) -> HealthResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        sqlite_ok = store.ping()
+        pq_ok = s.transactions_parquet.is_file()
+        feat_ok = s.account_features_parquet.is_file()
+        models_cnt = len(store.list_models()) if sqlite_ok else 0
+        overall: Literal["ok", "degraded"] = (
+            "ok" if (sqlite_ok and pq_ok and feat_ok) else "degraded"
+        )
+        return HealthResponse(
+            status=overall,
+            service="muleguard-api",
+            version=s.app_version,
+            environment=s.environment,
+            sqlite_ready=sqlite_ok,
+            parquet_ready=pq_ok,
+            features_ready=feat_ok,
+            models_registered=models_cnt,
+            security_notice="Local single-investigator workstation mode (no auth/TLS).",
+        )
+
+    @app.get("/api/system/status", response_model=SystemStatusResponse)
+    def system_status(request: Request) -> SystemStatusResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        sqlite_ok = store.ping()
+        ds = store.get_dataset(s.dataset_id) if sqlite_ok else None
+        active = store.get_active_run() if sqlite_ok else None
+        _, total_runs = store.list_runs(limit=1, offset=0) if sqlite_ok else ([], 0)
+        models_cnt = len(store.list_models()) if sqlite_ok else 0
+        return SystemStatusResponse(
+            app_version=s.app_version,
+            environment=s.environment,
+            dataset_id=s.dataset_id,
+            dataset_ready=ds is not None,
+            transactions_ready=s.transactions_parquet.is_file(),
+            features_ready=s.account_features_parquet.is_file(),
+            sqlite_ready=sqlite_ok,
+            oof_ready=s.oof_csv.is_file(),
+            registered_models=models_cnt,
+            active_run_id=active["run_id"] if active else None,
+            total_runs=total_runs,
+            duckdb_memory_limit=s.duckdb_memory_limit,
+            duckdb_threads=s.duckdb_threads,
+            score_display_label=SCORE_DISPLAY_LABEL,
+            auth_mode="none_local_only",
+        )
+
+    @app.get("/api/dataset/metadata", response_model=DatasetMetadataResponse)
+    def dataset_metadata(request: Request) -> DatasetMetadataResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        ds = store.get_dataset(s.dataset_id)
+        if ds is None:
+            raise HTTPException(status_code=404, detail="Registered dataset metadata not found.")
+        return DatasetMetadataResponse(**ds)
+
+    @app.get("/api/models", response_model=ModelListResponse)
+    def list_models(request: Request) -> ModelListResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        recs = store.list_models()
+        items = [_to_model_summary(r, s.models_dir) for r in recs]
+        return ModelListResponse(models=items, total=len(items))
+
+    @app.get("/api/runs", response_model=RunListResponse)
+    def list_runs(
+        request: Request,
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> RunListResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        rows, total = store.list_runs(limit=limit, offset=offset)
+        return RunListResponse(
+            runs=[_to_run_record(r, s.runs_dir) for r in rows],
+            total=total,
+        )
+
+    @app.get("/api/runs/{run_id}", response_model=RunRecord)
+    def get_run(run_id: str, request: Request) -> RunRecord:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        row = store.get_run(run_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Detection run not found.")
+        return _to_run_record(row, s.runs_dir)
+
+    @app.post("/api/runs", response_model=RunRecord, status_code=202)
+    def create_run(body: CreateRunRequest, request: Request) -> RunRecord:
+        s: Settings = request.app.state.settings
+        inference: InferenceService = request.app.state.inference
+        try:
+            row = inference.start_run(
+                model_id=body.model_id,
+                dataset_id=body.dataset_id,
+                run_async=bool(request.app.state.run_async_jobs),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RunConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _to_run_record(row, s.runs_dir)
+
+    @app.get("/api/runs/{run_id}/predictions", response_model=PredictionListResponse)
+    def list_run_predictions(
+        run_id: str,
+        request: Request,
+        prediction_source: Literal["cv_oof", "frozen_baseline_v1"] | None = Query(default=None),
+        q: str | None = Query(default=None, max_length=64),
+        sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> PredictionListResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        run = store.get_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Detection run not found.")
+        if run["status"] != "completed" or not run.get("snapshot_filename"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Predictions are not ready (run status: {run['status']}).",
+            )
+        snap_path = s.runs_dir / str(run["snapshot_filename"])
+        try:
+            rows, total = duck.query_run_predictions(
+                snapshot_path=snap_path,
+                limit=limit,
+                offset=offset,
+                prediction_source=prediction_source,
+                account_query=q,
+                sort_dir=sort_dir,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        return PredictionListResponse(
+            run_id=run["run_id"],
+            model_id=run["model_id"],
+            model_version=run["model_version"],
+            dataset_fingerprint=run["dataset_sha256"],
+            feature_version=run["feature_version"],
+            score_display_label=SCORE_DISPLAY_LABEL,
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=[PredictionItem(**r) for r in rows],
+        )
+
+    @app.get("/api/audit/train-labels", response_model=AuditReferenceResponse)
+    def audit_train_labels(
+        request: Request,
+        confirm_audit_mode: bool = Query(default=False),
+        account_id: str | None = Query(default=None, pattern=r"^ACCT_[A-Za-z0-9_]+$"),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> AuditReferenceResponse:
+        """Optional audit-only view of TRAINING labels (never exposes test labels)."""
+        if not confirm_audit_mode:
+            raise HTTPException(
+                status_code=403,
+                detail="Audit mode must be explicitly enabled with confirm_audit_mode=true.",
+            )
+        s: Settings = request.app.state.settings
+        duck: DuckDataService = request.app.state.duck
+        try:
+            rows, total = duck.read_train_audit_labels(
+                limit=limit,
+                offset=offset,
+                account_id=account_id,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        return AuditReferenceResponse(
+            dataset_id=s.dataset_id,
+            warning=AUDIT_LABEL_WARNING,
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=[AuditReferenceItem(**r, warning=AUDIT_LABEL_WARNING) for r in rows],
+        )
+
+    return app
+
+
+app = create_app()
