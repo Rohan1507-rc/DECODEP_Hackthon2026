@@ -2,16 +2,9 @@
 
 Compares 4 edge-weighting metrics on the SAME shared-counterparty candidate
 universe (`min_shared_cp=2` and `min_shared_cp=3`) against all 263 labelled
-training mules:
-1. `shared_cp_cnt`
-2. `jaccard`
-3. `adamic_adar`
-4. `resource_allocation`
-
-Evaluates at fixed investigation budgets:
-- Top 20 clusters (ranked by mean edge similarity)
-- Top 100 accounts (ranked by max incident edge similarity)
-- Top 240 accounts (ranked by max incident edge similarity)
+training mules, computes the Rules Heuristic 5-fold CV + pooled OOF metrics
+with explicit tie handling, and measures exact ML (HGB-114 Top 240) vs
+Graph (Adamic-Adar Top 240) overlap on the same 24,023 eligible training accounts.
 """
 
 from __future__ import annotations
@@ -36,6 +29,7 @@ from aml.nfpc_cluster_risk import build_shared_cp_backbone, find_connected_compo
 
 DATA_ROOT = Path(r"D:\MULEGUARD_DATA\nfpc")
 TX_PARQUET = DATA_ROOT / "parquet" / "transactions.parquet"
+OOF_CSV = DATA_ROOT / "models" / "nfpc_baseline_oof.csv"
 RAW_LABELS = Path(
     r"C:\Users\Human\OneDrive\Videos\Downloads"
     r"\National-Fraud-Prevention-Challenge-Phase-1-main"
@@ -69,6 +63,12 @@ def _eval_budget(
     }
 
 
+def _rank_desc(account_ids: pd.Series, scores: np.ndarray) -> list[str]:
+    df = pd.DataFrame({"account_id": account_ids.astype(str), "score": scores})
+    df = df.sort_values(["score", "account_id"], ascending=[False, True], kind="mergesort")
+    return df["account_id"].tolist()
+
+
 def main() -> None:
     t0 = time.perf_counter()
     con = duckdb.connect(":memory:")
@@ -84,7 +84,8 @@ def main() -> None:
         zip(lbl_df["account_id"].astype(str), lbl_df["y"].astype(int), strict=False)
     )
     total_mules = int(sum(train_labels.values()))
-    base_rate = total_mules / len(train_labels)
+    n_train = len(train_labels)
+    base_rate = total_mules / n_train
 
     cp_pop = con.execute(
         """
@@ -102,6 +103,7 @@ def main() -> None:
     ).fetchall()[0]
 
     results_by_tier: dict[str, dict] = {}
+    ranked_aa_by_tier: dict[int, list[str]] = {}
     for min_cp in (2, 3):
         edges_df, cp_map = build_shared_cp_backbone(
             con, tx_source="transactions", min_shared_cp=min_cp
@@ -124,14 +126,16 @@ def main() -> None:
                 pd.concat([a_side, b_side], ignore_index=True)
                 .groupby("account_id", as_index=False)[metric]
                 .max()
-                .sort_values([metric, "account_id"], ascending=[False, True])
+                .sort_values([metric, "account_id"], ascending=[False, True], kind="mergesort")
             )
             ranked_accts = acct_scores["account_id"].astype(str).tolist()
+            if metric == "adamic_adar":
+                ranked_aa_by_tier[min_cp] = [a for a in ranked_accts if a in train_labels]
 
             comp_scores = (
                 edges_df.groupby("component_id", as_index=False)[metric]
                 .mean()
-                .sort_values([metric, "component_id"], ascending=[False, True])
+                .sort_values([metric, "component_id"], ascending=[False, True], kind="mergesort")
                 .head(20)
             )
             top20_cids = set(comp_scores["component_id"].astype(str))
@@ -178,7 +182,9 @@ def main() -> None:
     ).df()
     con.close()
 
-    tr = lbl_df.merge(feat_df, on="account_id", how="inner")
+    tr = lbl_df.merge(feat_df, on="account_id", how="inner").sort_values(
+        "account_id", kind="mergesort"
+    )
     rule_score = (
         0.50 * np.clip(tr["distinct_cp_cnt"].fillna(0).to_numpy(float) / 60.0, 0.0, 1.0)
         + 0.30
@@ -195,7 +201,9 @@ def main() -> None:
         yv = y_all[va_idx]
         sv = rule_score[va_idx]
         pred = (sv >= 0.5).astype(int)
-        order = np.argsort(-sv)
+        # Deterministic tie-breaking: (-score, account_id)
+        va_accts = tr.iloc[va_idx]["account_id"].astype(str).to_numpy()
+        order = np.lexsort((va_accts, -sv))
         k1 = max(1, int(round(len(yv) * 0.01)))
         k5 = max(1, int(round(len(yv) * 0.05)))
         pos_v = int(yv.sum())
@@ -218,10 +226,100 @@ def main() -> None:
         }
         for k in fold_stats[0]
     }
+    rules_ranked = _rank_desc(tr["account_id"], rule_score)
+    rules_top240 = _eval_budget(rules_ranked, train_labels, 240, total_mules, base_rate)
+    # Inspect rules-score ties at Top-240 boundary and >= 0.5 threshold
+    sorted_scores = np.sort(rule_score)[::-1]
+    boundary_score = float(sorted_scores[239])
+    ties_at_top240 = int((rule_score == boundary_score).sum())
+    rules_pooled = {
+        "pooled_oof_roc_auc": round(float(roc_auc_score(y_all, rule_score)), 4),
+        "pooled_oof_pr_auc": round(float(average_precision_score(y_all, rule_score)), 4),
+        "pooled_top_240": rules_top240,
+        "distinct_rules_scores": int(len(np.unique(np.round(rule_score, 8)))),
+        "ties_at_top240_boundary": ties_at_top240,
+        "top240_boundary_score": round(boundary_score, 6),
+        "accounts_ge_0_5_threshold": int((rule_score >= 0.5).sum()),
+        "threshold_origin": (
+            "Fixed unfitted domain thresholds (60 CPs, 0.25 near-50k share, 10 pass-throughs); "
+            "not fitted on training labels."
+        ),
+        "tie_handling": (
+            "Deterministic lexicographical tie-break (-score, account_id) via mergesort/lexsort."
+        ),
+    }
+
+    # Pooled Top-240 for all 4 ML models + ML vs Graph overlap (HGB-114 vs Adamic-Adar)
+    oof_df = pd.read_csv(OOF_CSV)
+    pooled_by_model: dict[str, dict] = {"rules_heuristic_3": rules_pooled}
+    for col, key in (
+        ("score_dummy_stratified", "dummy_stratified"),
+        ("score_logreg_all_114", "logreg_all_114"),
+        ("score_hgb_all_114", "hgb_all_114"),
+        ("score_hgb_no_balances_108", "hgb_no_balances_108"),
+    ):
+        ranked = _rank_desc(oof_df["account_id"], oof_df[col].to_numpy(float))
+        pooled_by_model[key] = {
+            "pooled_top_240": _eval_budget(ranked, train_labels, 240, total_mules, base_rate),
+        }
+
+    # Exact ML (HGB-114 Top 240) vs Graph (Adamic-Adar min_shared_cp=2 Top 240) overlap
+    ml_top240_list = _rank_desc(
+        oof_df["account_id"], oof_df["score_hgb_all_114"].to_numpy(float)
+    )[:240]
+    graph_top240_list = ranked_aa_by_tier[2][:240]
+    ml_set = set(ml_top240_list)
+    graph_set = set(graph_top240_list)
+    both_set = ml_set & graph_set
+    ml_only_set = ml_set - graph_set
+    graph_only_set = graph_set - ml_set
+    combined_set = ml_set | graph_set
+
+    ml_mules = sum(train_labels[a] for a in ml_set)
+    graph_mules = sum(train_labels[a] for a in graph_set)
+    both_mules = sum(train_labels[a] for a in both_set)
+    ml_only_mules = sum(train_labels[a] for a in ml_only_set)
+    graph_only_mules = sum(train_labels[a] for a in graph_only_set)
+    combined_mules = sum(train_labels[a] for a in combined_set)
+
+    overlap_summary = {
+        "eligible_population": n_train,
+        "total_labelled_mules": total_mules,
+        "base_rate": round(base_rate, 6),
+        "ml_model": "hgb_all_114 (cv_oof Top 240)",
+        "graph_method": "adamic_adar (min_shared_cp >= 2, Top 240 training accounts)",
+        "ml_top_240_accounts": len(ml_set),
+        "graph_top_240_accounts": len(graph_set),
+        "accounts_in_both": len(both_set),
+        "combined_unique_accounts_reviewed": len(combined_set),
+        "mules_by_ml": ml_mules,
+        "mules_by_graph": graph_mules,
+        "mules_by_both": both_mules,
+        "mules_only_by_ml": ml_only_mules,
+        "mules_only_by_graph": graph_only_mules,
+        "combined_unique_mules": combined_mules,
+        "ml_metrics": {
+            "precision": round(ml_mules / len(ml_set), 5),
+            "recall_of_263": round(ml_mules / total_mules, 5),
+            "lift": round((ml_mules / len(ml_set)) / base_rate, 3),
+        },
+        "graph_metrics": {
+            "precision": round(graph_mules / len(graph_set), 5),
+            "recall_of_263": round(graph_mules / total_mules, 5),
+            "lift": round((graph_mules / len(graph_set)) / base_rate, 3),
+        },
+        "combined_metrics": {
+            "precision": round(combined_mules / len(combined_set), 5),
+            "recall_of_263": round(combined_mules / total_mules, 5),
+            "lift": round((combined_mules / len(combined_set)) / base_rate, 3),
+            "unique_incremental_mules_from_graph": graph_only_mules,
+            "unique_incremental_recall_pp": round((graph_only_mules / total_mules) * 100.0, 3),
+        },
+    }
 
     payload = {
         "benchmark": "counterparty_similarity_and_rules_baseline",
-        "train_accounts": len(train_labels),
+        "train_accounts": n_train,
         "train_positives": total_mules,
         "base_rate": round(base_rate, 6),
         "counterparty_popularity": {
@@ -234,14 +332,20 @@ def main() -> None:
         },
         "tiers": results_by_tier,
         "rules_baseline_5fold_cv": rules_agg,
+        "pooled_oof_by_model": pooled_by_model,
+        "ml_vs_graph_overlap": overlap_summary,
         "elapsed_sec": round(time.perf_counter() - t0, 2),
         "note": (
             "Evaluated strictly on the 24,023 labelled training accounts (263 mules). "
-            "Test accounts are unlabelled and excluded from precision/recall denominators."
+            "Test accounts are unlabelled and excluded from precision/recall denominators. "
+            "Note: a difference of 1 mule at small sample sizes does not establish statistical "
+            "superiority between similarity weightings."
         ),
     }
     OUT_JSON.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(f"Saved {OUT_JSON} in {payload['elapsed_sec']}s")
+    print("ML vs Graph Overlap:", json.dumps(overlap_summary, indent=2))
+    print("Rules pooled:", rules_pooled)
 
 
 if __name__ == "__main__":

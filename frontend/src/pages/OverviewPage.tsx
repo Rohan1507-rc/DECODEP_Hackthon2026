@@ -63,14 +63,20 @@ export function OverviewPage({
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#23273A] bg-[#171923] px-5 py-4 text-xs text-white shadow-sm">
         <div className="min-w-0">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#93B0FF]">
-            Judge & Reviewer Quickstart
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#93B0FF]">
+              MULEGUARD AI · Intelligent Financial Crime Detection & Investigation
+            </span>
+            <span className="rounded-full border border-[#315EFB]/50 bg-[#315EFB]/20 px-2 py-0.5 text-[10px] font-semibold text-[#C7D2FE]">
+              NFPC RESEARCH
+            </span>
+          </div>
+          <p className="mt-1.5 text-[14px] font-semibold tracking-[-0.015em] text-white">
+            Detect suspicious accounts. Understand risk evidence. Explore connected counterparties. Investigate and document cases.
           </p>
-          <p className="mt-1 text-[14px] font-semibold tracking-[-0.015em] text-white">
-            Explore real money-mule detection across 7.42M NFPC transactions.
-          </p>
-          <p className="mt-0.5 text-[12px] text-[#A0AEC0]">
-            Follow the 8-step guide, inspect candidate cluster <span className="mono text-white">COMP_00001</span>, or trace evidence for <span className="mono text-white">ACCT_044172</span>.
+          <p className="mt-1 text-[12px] text-[#A0AEC0]">
+            Workflow: <span className="font-medium text-white">Detect → Analyze → Connect → Investigate → Report</span> · Demo account{" "}
+            <span className="mono text-white">ACCT_044172</span> · Cluster <span className="mono text-white">COMP_00001</span>
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">

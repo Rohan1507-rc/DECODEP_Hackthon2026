@@ -1249,8 +1249,21 @@ class IntelligenceService:
         sim_data: dict[str, Any] | None = None
         if sim_path.is_file():
             sim_data = json.loads(sim_path.read_text(encoding="utf-8"))
+
+        pooled_map = (sim_data or {}).get("pooled_oof_by_model") or {}
+        if baseline_path.is_file():
+            bdata = json.loads(baseline_path.read_text(encoding="utf-8"))
+            for row in models_table:
+                k = row["model_key"]
+                exp = (bdata.get("experiments") or {}).get(k) or {}
+                row["pooled_oof_roc_auc"] = exp.get("pooled_oof_roc_auc")
+                row["pooled_oof_pr_auc"] = exp.get("pooled_oof_pr_auc")
+                row["pooled_top_240"] = (pooled_map.get(k) or {}).get("pooled_top_240")
+
+        if sim_data is not None:
             rules = sim_data.get("rules_baseline_5fold_cv")
             if rules:
+                r_pool = pooled_map.get("rules_heuristic_3") or {}
                 models_table.insert(
                     1 if models_table else 0,
                     {
@@ -1265,6 +1278,10 @@ class IntelligenceService:
                         "precision_at_5pct": rules.get("precision_at_5pct"),
                         "recall_at_5pct": rules.get("recall_at_5pct"),
                         "confusion_sum": None,
+                        "pooled_oof_roc_auc": r_pool.get("pooled_oof_roc_auc"),
+                        "pooled_oof_pr_auc": r_pool.get("pooled_oof_pr_auc"),
+                        "pooled_top_240": r_pool.get("pooled_top_240"),
+                        "tie_handling": r_pool.get("tie_handling"),
                     },
                 )
 

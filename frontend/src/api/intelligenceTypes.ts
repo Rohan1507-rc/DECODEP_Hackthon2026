@@ -320,6 +320,36 @@ export interface ModelComparisonRow {
   recall_at_1pct?: BenchmarkMetricStat | null;
   precision_at_5pct?: BenchmarkMetricStat | null;
   recall_at_5pct?: BenchmarkMetricStat | null;
+  pooled_oof_roc_auc?: number | null;
+  pooled_oof_pr_auc?: number | null;
+  pooled_top_240?: SimilarityBudgetStats | null;
+}
+
+export interface MlGraphOverlapSummary {
+  eligible_population: number;
+  total_labelled_mules: number;
+  base_rate: number;
+  ml_model: string;
+  graph_method: string;
+  ml_top_240_accounts: number;
+  graph_top_240_accounts: number;
+  accounts_in_both: number;
+  combined_unique_accounts_reviewed: number;
+  mules_by_ml: number;
+  mules_by_graph: number;
+  mules_by_both: number;
+  mules_only_by_ml: number;
+  mules_only_by_graph: number;
+  combined_unique_mules: number;
+  ml_metrics: { precision: number; recall_of_263: number; lift: number };
+  graph_metrics: { precision: number; recall_of_263: number; lift: number };
+  combined_metrics: {
+    precision: number;
+    recall_of_263: number;
+    lift: number;
+    unique_incremental_mules_from_graph: number;
+    unique_incremental_recall_pp: number;
+  };
 }
 
 export interface SimilarityBudgetStats {
@@ -360,6 +390,7 @@ export interface BenchmarksSummaryResponse {
         >;
       }
     >;
+    ml_vs_graph_overlap?: MlGraphOverlapSummary | null;
   } | null;
   scientific_validity_disclosures: { topic: string; finding: string }[];
 }

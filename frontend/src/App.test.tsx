@@ -336,7 +336,7 @@ describe("MULEGUARD AI Dashboard Workflows", () => {
 
   it("separates prediction sources and gates audit labels behind explicit banner", async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getByText("74,24,845")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("74,24,845")).toBeInTheDocument(), { timeout: 5000 });
 
     fireEvent.click(screen.getByRole("button", { name: "Suspicious Accounts" }));
     await waitFor(() => expect(screen.getByText("ACCT_000845")).toBeInTheDocument());

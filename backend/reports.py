@@ -255,7 +255,10 @@ def render_report_markdown(report: dict[str, Any]) -> str:
         lines.append("- No investigator notes recorded.")
 
     if report.get("case_history"):
-        lines.extend(["", "## Investigation Activity History (Local SQLite)"])
+        lines.extend([
+            "",
+            "## Investigation Activity History (Local SQLite — Not an Immutable Audit Log)",
+        ])
         for ev in report["case_history"]:
             lines.append(
                 f"- `{ev['created_at']}` **[{ev['event_type']}]** {ev['summary']}"

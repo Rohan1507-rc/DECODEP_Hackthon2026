@@ -68,12 +68,12 @@ export function BenchmarksComparisonPanel() {
             <thead>
               <tr className="border-b border-[#E8EBF0] text-[#697386]">
                 <th className="py-2 pr-3">Model / Baseline</th>
-                <th className="py-2 pr-3">ROC-AUC</th>
-                <th className="py-2 pr-3">PR-AUC</th>
-                <th className="py-2 pr-3">Recall @ 1%</th>
-                <th className="py-2 pr-3">Precision @ 1%</th>
-                <th className="py-2 pr-3">Recall @ 5%</th>
-                <th className="py-2">F1 @ 0.5</th>
+                <th className="py-2 pr-3">Fold Mean ROC-AUC</th>
+                <th className="py-2 pr-3">Fold Mean PR-AUC</th>
+                <th className="py-2 pr-3">Fold Top 1% Rec</th>
+                <th className="py-2 pr-3">Fold Top 1% Prec</th>
+                <th className="py-2 pr-3">Pooled OOF ROC / PR</th>
+                <th className="py-2">Pooled Top 240 (Mules)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8EBF0]">
@@ -89,13 +89,29 @@ export function BenchmarksComparisonPanel() {
                   </td>
                   <td className="mono py-2.5 pr-3">{fmtStat(m.recall_at_1pct, true)}</td>
                   <td className="mono py-2.5 pr-3">{fmtStat(m.precision_at_1pct, true)}</td>
-                  <td className="mono py-2.5 pr-3">{fmtStat(m.recall_at_5pct, true)}</td>
-                  <td className="mono py-2.5">{fmtStat(m.f1)}</td>
+                  <td className="mono py-2.5 pr-3">
+                    {m.pooled_oof_roc_auc != null && m.pooled_oof_pr_auc != null
+                      ? `${m.pooled_oof_roc_auc.toFixed(4)} / ${m.pooled_oof_pr_auc.toFixed(4)}`
+                      : "—"}
+                  </td>
+                  <td className="mono py-2.5">
+                    {m.pooled_top_240
+                      ? `${m.pooled_top_240.mules_identified} / 240 (${(
+                          m.pooled_top_240.precision * 100
+                        ).toFixed(1)}%)`
+                      : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p className="mt-3 text-[11px] text-[#697386]">
+          <strong>Metric note:</strong> Fold Mean ± Std averages across 5 validation folds (~48
+          accounts/fold in Top 1%); Pooled OOF evaluates all 24,023 concatenated training accounts
+          (Top 240 = ~1%). Rules Heuristic uses fixed unfitted domain thresholds with deterministic{" "}
+          <span className="mono">(-score, account_id)</span> tie-breaking.
+        </p>
       </Card>
 
       {tierObj && (
@@ -158,6 +174,51 @@ export function BenchmarksComparisonPanel() {
               </tbody>
             </table>
           </div>
+          <p className="mt-3 text-[11px] text-[#697386]">
+            Denominators are strictly labelled training accounts (263 total mules; only 41 train
+            accounts exist in ≥3 Shared CP). A 1-mule difference (e.g. 15/35 vs 16/32) does not
+            establish statistical superiority. Graph ranking is used for cluster corroboration and
+            explainability, not as a replacement for supervised ML.
+          </p>
+        </Card>
+      )}
+
+      {data.counterparty_similarity?.ml_vs_graph_overlap && (
+        <Card className="p-5">
+          {(() => {
+            const ov = data.counterparty_similarity!.ml_vs_graph_overlap!;
+            return (
+              <>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#171923]">
+                      ML vs Graph Overlap (Top 240 Budget · Same {ov.eligible_population.toLocaleString("en-IN")} Train Accounts)
+                    </h3>
+                    <p className="text-xs text-[#697386]">
+                      {ov.ml_model} vs {ov.graph_method} — {ov.accounts_in_both} accounts appear in both lists
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    ["ML Mules (Top 240)", `${ov.mules_by_ml} (${(ov.ml_metrics.precision * 100).toFixed(1)}%)`],
+                    ["Graph Mules (Top 240)", `${ov.mules_by_graph} (${(ov.graph_metrics.precision * 100).toFixed(1)}%)`],
+                    ["Overlap (Both)", `${ov.mules_by_both} mules / ${ov.accounts_in_both} accts`],
+                    ["Only ML / Only Graph", `${ov.mules_only_by_ml} / ${ov.mules_only_by_graph}`],
+                    ["Combined Unique Mules", `${ov.combined_unique_mules} / ${ov.total_labelled_mules}`],
+                    ["Combined Recall / Lift", `${(ov.combined_metrics.recall_of_263 * 100).toFixed(1)}% · ${ov.combined_metrics.lift.toFixed(1)}×`],
+                  ].map(([lbl, val]) => (
+                    <div key={lbl} className="rounded-lg border border-[#E8EBF0] bg-[#F8F9FB] p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#697386]">
+                        {lbl}
+                      </p>
+                      <p className="mono mt-1 text-sm font-semibold text-[#171923]">{val}</p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
         </Card>
       )}
 
