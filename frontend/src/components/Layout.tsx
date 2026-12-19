@@ -5,9 +5,12 @@ import {
   ChevronRight,
   Database,
   FileText,
+  GitBranch,
+  Layers,
   LayoutDashboard,
   Network,
   ShieldAlert,
+  Sparkles,
   UserSearch,
 } from "lucide-react";
 import type { PageId } from "../api/types";
@@ -20,20 +23,26 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "intelligence", label: "Intelligence Overview", icon: Sparkles },
   { id: "detection", label: "Detection Centre", icon: Activity },
   { id: "accounts", label: "Suspicious Accounts", icon: ShieldAlert },
   { id: "investigation", label: "Account Investigation", icon: UserSearch },
+  { id: "flow-evidence", label: "Flow & Evidence Lab", icon: Layers },
   { id: "network", label: "Network Explorer", icon: Network },
+  { id: "coordinated-networks", label: "Coordinated Networks", icon: GitBranch },
   { id: "reports", label: "Investigation Reports", icon: FileText },
   { id: "datasets", label: "Dataset Management", icon: Database },
 ];
 
 const PAGE_TITLES: Record<PageId, string> = {
   overview: "Overview Dashboard",
+  intelligence: "Intelligence Overview",
   detection: "Detection Centre",
   accounts: "Suspicious Accounts",
   investigation: "Account Investigation",
+  "flow-evidence": "Flow, Evidence & Timeline Lab",
   network: "Network Explorer",
+  "coordinated-networks": "Coordinated Networks",
   reports: "Investigation Reports",
   datasets: "Dataset Management",
 };

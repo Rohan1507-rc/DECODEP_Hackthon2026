@@ -1,9 +1,12 @@
 export type PageId =
   | "overview"
+  | "intelligence"
   | "detection"
   | "accounts"
   | "investigation"
+  | "flow-evidence"
   | "network"
+  | "coordinated-networks"
   | "reports"
   | "datasets";
 

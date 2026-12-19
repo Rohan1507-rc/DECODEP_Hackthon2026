@@ -20,6 +20,12 @@ from .config import AUDIT_LABEL_WARNING, SCORE_DISPLAY_LABEL, Settings, load_set
 from .db import MetadataStore, utc_now_iso
 from .duck import DuckDataService
 from .inference import InferenceService, RunConflictError, register_available_models
+from .intelligence import (
+    IntelligenceService,
+    validate_account_id,
+    validate_component_id,
+    validate_node_id,
+)
 from .logging_setup import configure_logging, get_logger
 from .reports import (
     KEY_FEATURE_SPECS,
@@ -146,6 +152,7 @@ def bootstrap_app_state(app: FastAPI, settings: Settings) -> None:
     app.state.store = store
     app.state.duck = duck
     app.state.inference = inference
+    app.state.intelligence = IntelligenceService(settings, store)
 
 
 def create_app(settings: Settings | None = None, run_async_jobs: bool = True) -> FastAPI:
@@ -806,6 +813,249 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             media_type="text/markdown; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{safe_id}_report.md"'},
         )
+
+    # ── Phase 5B: Intelligence Integration APIs ───────────────────────────────
+    @app.get("/api/intelligence/overview")
+    def intelligence_overview(request: Request) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        return intel.get_intelligence_overview()
+
+    @app.get("/api/intelligence/networks")
+    def intelligence_networks(
+        request: Request,
+        min_shared_cp: int = Query(default=3, ge=2, le=3),
+        q: str | None = Query(default=None, max_length=40),
+        min_priority: float | None = Query(default=None, ge=0.0, le=1.0),
+        split_coverage: str | None = Query(default=None, max_length=40),
+        sort_by: str = Query(default="cluster_priority_score", max_length=40),
+        sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        return intel.list_networks(
+            min_shared_cp=min_shared_cp,
+            q=q,
+            min_priority=min_priority,
+            split_coverage=split_coverage,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            limit=limit,
+            offset=offset,
+        )
+
+    @app.get("/api/intelligence/networks/compare")
+    def intelligence_networks_compare(
+        request: Request,
+        component_ids: str = Query(..., min_length=6, max_length=200),
+        min_shared_cp: int = Query(default=3, ge=2, le=3),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        raw_ids = [part.strip() for part in component_ids.split(",") if part.strip()]
+        try:
+            return intel.compare_networks(raw_ids, min_shared_cp=min_shared_cp)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/intelligence/networks/{component_id}")
+    def intelligence_network_dossier(
+        component_id: str,
+        request: Request,
+        min_shared_cp: int = Query(default=3, ge=2, le=3),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            cid = validate_component_id(component_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        dossier = intel.get_network_dossier(cid, min_shared_cp=min_shared_cp)
+        if dossier is None:
+            raise HTTPException(status_code=404, detail="Candidate network not found.")
+        return dossier
+
+    @app.get("/api/intelligence/networks/{component_id}/report")
+    def intelligence_network_report(
+        component_id: str,
+        request: Request,
+        min_shared_cp: int = Query(default=3, ge=2, le=3),
+    ) -> dict:
+        return intelligence_network_dossier(component_id, request, min_shared_cp=min_shared_cp)
+
+    @app.get("/api/intelligence/networks/{component_id}/export")
+    def intelligence_network_export(
+        component_id: str,
+        request: Request,
+        format: Literal["md", "json", "csv"] = Query(default="md"),
+        min_shared_cp: int = Query(default=3, ge=2, le=3),
+    ) -> Response:
+        dossier = intelligence_network_dossier(component_id, request, min_shared_cp=min_shared_cp)
+        intel: IntelligenceService = request.app.state.intelligence
+        safe_id = "".join(ch for ch in dossier["component_id"] if ch.isalnum() or ch == "_")
+        if format == "json":
+            return Response(
+                content=JSONResponse(content=dossier).body,
+                media_type="application/json",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="{safe_id}_min{min_shared_cp}_report.json"'
+                    )
+                },
+            )
+        if format == "csv":
+            return Response(
+                content=intel.render_network_csv(dossier),
+                media_type="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="{safe_id}_min{min_shared_cp}_members.csv"'
+                    )
+                },
+            )
+        return Response(
+            content=intel.render_network_markdown(dossier),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{safe_id}_min{min_shared_cp}_report.md"'
+                )
+            },
+        )
+
+    @app.get("/api/intelligence/accounts/{account_id}")
+    def intelligence_account(
+        account_id: str,
+        request: Request,
+        include_occlusion: bool = Query(default=True),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_intelligence(aid, include_occlusion=include_occlusion)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Account intelligence not found.")
+        return data
+
+    @app.get("/api/intelligence/accounts/{account_id}/flow")
+    def intelligence_account_flow(
+        account_id: str,
+        request: Request,
+        match_window_hours: int = Query(default=24, ge=1, le=168),
+        limit: int = Query(default=20, ge=1, le=50),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_flow(
+            aid, match_window_hours=match_window_hours, limit=limit
+        )
+        if data is None:
+            raise HTTPException(status_code=404, detail="Account flow data not found.")
+        return data
+
+    @app.get("/api/intelligence/accounts/{account_id}/evidence")
+    def intelligence_account_evidence(
+        account_id: str,
+        request: Request,
+        evidence_type: str | None = Query(default=None, max_length=40),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_intelligence(aid, include_occlusion=True)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Account evidence not found.")
+        exp = data["explanation_v2"]
+        items = exp["items"]
+        if evidence_type:
+            et = evidence_type.strip().upper()
+            items = [it for it in items if it["evidence_type"] == et]
+        return {
+            "account_id": aid,
+            "schema_version": exp["schema_version"],
+            "total": len(items),
+            "evidence_by_type": exp["evidence_by_type"],
+            "items": items,
+        }
+
+    @app.get("/api/intelligence/accounts/{account_id}/timeline")
+    def intelligence_account_timeline(
+        account_id: str,
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_timeline(aid, limit=limit)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Account timeline not found.")
+        return data
+
+    @app.get("/api/intelligence/accounts/{account_id}/export")
+    def intelligence_account_export(
+        account_id: str,
+        request: Request,
+        format: Literal["md", "json", "csv"] = Query(default="md"),
+    ) -> Response:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_intelligence(aid, include_occlusion=True)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Account intelligence not found.")
+        safe_id = "".join(ch for ch in aid if ch.isalnum() or ch == "_")
+        if format == "json":
+            return Response(
+                content=JSONResponse(content=data).body,
+                media_type="application/json",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{safe_id}_intel_v2.json"'
+                },
+            )
+        if format == "csv":
+            return Response(
+                content=intel.render_account_v2_csv(data),
+                media_type="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{safe_id}_evidence_v2.csv"'
+                },
+            )
+        return Response(
+            content=intel.render_account_v2_markdown(data),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{safe_id}_intel_v2.md"'
+            },
+        )
+
+    @app.get("/api/intelligence/path")
+    def intelligence_bipartite_path(
+        request: Request,
+        start_id: str = Query(..., min_length=4, max_length=40),
+        end_id: str = Query(..., min_length=4, max_length=40),
+        max_hops: int = Query(default=4, ge=1, le=4),
+    ) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            s_id = validate_node_id(start_id)
+            e_id = validate_node_id(end_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not intel.settings.transactions_parquet.is_file():
+            raise HTTPException(status_code=503, detail="Transactions Parquet unavailable.")
+        return intel.find_bipartite_path(s_id, e_id, max_hops=max_hops)
 
     return app
 

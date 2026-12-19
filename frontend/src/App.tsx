@@ -3,8 +3,11 @@ import { api } from "./api/client";
 import type { PageId } from "./api/types";
 import { Layout } from "./components/Layout";
 import { AccountInvestigationPage } from "./pages/AccountInvestigationPage";
+import { CoordinatedNetworksPage } from "./pages/CoordinatedNetworksPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { DetectionPage } from "./pages/DetectionPage";
+import { FlowEvidenceLabPage } from "./pages/FlowEvidenceLabPage";
+import { IntelligenceOverviewPage } from "./pages/IntelligenceOverviewPage";
 import { NetworkExplorerPage } from "./pages/NetworkExplorerPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ReportsPage } from "./pages/ReportsPage";
@@ -63,6 +66,9 @@ export function App() {
       apiStatus={apiStatus}
     >
       {activePage === "overview" && <OverviewPage onNavigate={setActivePage} />}
+      {activePage === "intelligence" && (
+        <IntelligenceOverviewPage onNavigate={setActivePage} />
+      )}
       {activePage === "detection" && (
         <DetectionPage onRunCompleted={(modelId) => setActiveModelId(modelId)} />
       )}
@@ -77,11 +83,20 @@ export function App() {
           onOpenReport={openReport}
         />
       )}
+      {activePage === "flow-evidence" && (
+        <FlowEvidenceLabPage
+          accountId={selectedAccountId}
+          onChangeAccount={setSelectedAccountId}
+        />
+      )}
       {activePage === "network" && (
         <NetworkExplorerPage
           initialSeed={selectedAccountId}
           onInspectAccount={openInvestigation}
         />
+      )}
+      {activePage === "coordinated-networks" && (
+        <CoordinatedNetworksPage onInspectAccount={openInvestigation} />
       )}
       {activePage === "reports" && (
         <ReportsPage

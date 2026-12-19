@@ -83,6 +83,50 @@ class Settings:
         return self.models_dir / "runs"
 
     @property
+    def intelligence_dir(self) -> Path:
+        return self.work_dir / "intelligence"
+
+    @property
+    def network_dir(self) -> Path:
+        return self.work_dir / "network"
+
+    @property
+    def flow_features_parquet(self) -> Path:
+        return self.intelligence_dir / "account_flow_features.parquet"
+
+    @property
+    def pattern_features_parquet(self) -> Path:
+        return self.intelligence_dir / "account_pattern_features.parquet"
+
+    @property
+    def loao_peers_parquet(self) -> Path:
+        return self.intelligence_dir / "account_loao_peers.parquet"
+
+    @property
+    def cluster_scores_min2_parquet(self) -> Path:
+        return self.intelligence_dir / "cluster_risk_scores_min2.parquet"
+
+    @property
+    def cluster_scores_min3_parquet(self) -> Path:
+        return self.intelligence_dir / "cluster_risk_scores_min3.parquet"
+
+    @property
+    def shared_cp_edges_parquet(self) -> Path:
+        return self.network_dir / "shared_cp_edges_min2.parquet"
+
+    @property
+    def components_parquet(self) -> Path:
+        return self.network_dir / "components_min2.parquet"
+
+    @property
+    def communities_parquet(self) -> Path:
+        return self.network_dir / "communities_min2.parquet"
+
+    @property
+    def phase5a_validation_json(self) -> Path:
+        return self.intelligence_dir / "phase5a_validation.json"
+
+    @property
     def oof_csv(self) -> Path:
         return self.models_dir / "nfpc_baseline_oof.csv"
 
