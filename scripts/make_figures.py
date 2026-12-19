@@ -95,9 +95,17 @@ def main() -> None:
     IMG.mkdir(parents=True, exist_ok=True)
     df, tag = load()
     feat, cols = prior_features(df)
-    train_df, _, test_df = model.time_split(feat)
+    train_df, valid_df, test_df = model.time_split(feat)
     clf = model.train_model(train_df, cols)
+    valid_raw = model.score(clf, valid_df, cols)
+    calibrator = model.fit_platt_calibrator(valid_raw, valid_df["is_laundering"].to_numpy())
     scores = model.score(clf, test_df, cols)
+    cal_probs = model.calibrate_scores(calibrator, scores)
+    y_test = test_df["is_laundering"].to_numpy()
+    print(
+        f"validation-calibrated Brier on test: {metrics.brier_score(y_test, cal_probs):.4f} "
+        f"(raw: {metrics.brier_score(y_test, scores):.4f})"
+    )
 
     a = value_vs_budget(test_df, scores, tag)
     print(f"wrote {a}")

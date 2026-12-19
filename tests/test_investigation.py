@@ -38,3 +38,16 @@ def test_each_query_executes():
     con.register("txns", txns)
     for _name, sql in queries.items():
         con.execute(sql).df()  # must not raise
+
+
+def test_fan_queries_return_distinct_accounts():
+    runner = _load_runner()
+    queries = runner.parse_queries((ROOT / "sql" / "investigation.sql").read_text())
+    txns = aml_data.load_aml_frame(aml_data.mock_aml_frames(
+        n_accounts=800, n_legit=4000, n_fan_in=8, n_fan_out=8, n_chains=8,
+        n_cycles=6, n_scatter_gather=5, seed=3))
+    con = duckdb.connect()
+    con.register("txns", txns)
+    for name in ("fan_in_collectors", "fan_out_distributors"):
+        res = con.execute(queries[name]).df()
+        assert res["account"].nunique() == len(res)

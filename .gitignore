@@ -3,10 +3,35 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+venv/
 build/
+dist/
+node_modules/
 data/aml/*.csv
 data/aml/*.txt
+*.parquet
 !data/aml/README.md
+
+# secrets and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kaggle.json
+
+# local databases and model artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+*.duckdb.wal
+*.joblib
+*.pkl
+
+# temporary files
+*.tmp
+*.log
 
 # generated figures (regenerate on real data)
 docs/img/*.png

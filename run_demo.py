@@ -27,9 +27,15 @@ def load() -> pd.DataFrame:
 def main() -> None:
     df = load()
     n_acct = len({*df["from_account"], *df["to_account"]})
+    laund = df.loc[df.is_laundering == 1]
     print(f"  {len(df):,} transfers | {n_acct:,} accounts | "
-          f"laundering rate {df['is_laundering'].mean():.3%} | "
-          f"laundering value ${df.loc[df.is_laundering == 1, 'amount'].sum():,.0f}\n")
+          f"laundering rate {df['is_laundering'].mean():.3%}")
+    if "payment_currency" in df.columns:
+        by_cur = laund.groupby("payment_currency")["amount"].sum().sort_values(ascending=False)
+        summary = ", ".join(f"{cur}: {val:,.0f}" for cur, val in by_cur.items()) or "none"
+        print(f"  laundering value by currency (unconverted): {summary}\n")
+    else:
+        print(f"  laundering value (currency unspecified): {laund['amount'].sum():,.0f}\n")
 
     feat, cols = graph_features.prior_features(df)
     print(f"Leakage-safe streaming features: {len(cols)} (no future information).")
