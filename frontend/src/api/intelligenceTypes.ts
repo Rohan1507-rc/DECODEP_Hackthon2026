@@ -323,6 +323,42 @@ export interface ModelComparisonRow {
   pooled_oof_roc_auc?: number | null;
   pooled_oof_pr_auc?: number | null;
   pooled_top_240?: SimilarityBudgetStats | null;
+  roc_auc_ci95?: { low: number; high: number } | null;
+  pr_auc_ci95?: { low: number; high: number } | null;
+}
+
+export interface FixedBudgetStrategyRow {
+  strategy: string;
+  ml_slots: number;
+  graph_slots: number;
+  accounts_reviewed: number;
+  mules_captured: number;
+  precision: number;
+  recall_of_263: number;
+  lift: number;
+  unique_additional_accounts: number;
+  additional_mules_found: number;
+  accounts_displaced_from_ml_queue: number;
+  ml_mules_displaced: number;
+  net_mule_delta_vs_ml_240: number;
+}
+
+export interface FixedBudgetGraphExperiment {
+  eligible_population: number;
+  total_labelled_mules: number;
+  base_rate: number;
+  budget: number;
+  ml_source: string;
+  graph_source: string;
+  strategies: FixedBudgetStrategyRow[];
+}
+
+export interface ReviewCapacityAnalysis {
+  eligible_population: number;
+  total_labelled_mules: number;
+  base_rate: number;
+  capacities: number[];
+  by_model: Record<string, SimilarityBudgetStats[]>;
 }
 
 export interface MlGraphOverlapSummary {
@@ -391,6 +427,8 @@ export interface BenchmarksSummaryResponse {
       }
     >;
     ml_vs_graph_overlap?: MlGraphOverlapSummary | null;
+    fixed_budget_graph_experiment?: FixedBudgetGraphExperiment | null;
+    review_capacity_analysis?: ReviewCapacityAnalysis | null;
   } | null;
   scientific_validity_disclosures: { topic: string; finding: string }[];
 }

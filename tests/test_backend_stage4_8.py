@@ -152,6 +152,23 @@ def test_overview_accounts_dossier_transactions_and_network(tmp_path: Path) -> N
         assert val.json()["validation_status"] == "verified"
         assert val.json()["checks"]["cp_account_overlap"] == 0
 
+        # Structured evidence summary + insufficient_evidence status workflow.
+        ev_sum = rep.json()["evidence_summary"]
+        assert isinstance(ev_sum["positive_risk_evidence"], list)
+        assert isinstance(ev_sum["counter_evidence"], list)
+        assert isinstance(ev_sum["missing_or_insufficient_evidence"], list)
+        assert len(ev_sum["missing_or_insufficient_evidence"]) >= 1
+        assert "Positive Risk Evidence" in md.text
+        assert "Counter-Evidence" in md.text
+        assert "Missing or Insufficient Evidence" in md.text
+
+        upd2 = client.patch(
+            "/api/accounts/ACCT_001/case",
+            json={"status": "insufficient_evidence", "analyst_tag": "qa"},
+        )
+        assert upd2.status_code == 200
+        assert upd2.json()["status"] == "insufficient_evidence"
+
 
 def test_csv_safe_cell() -> None:
     assert csv_safe_cell("=cmd()") == "'=cmd()"

@@ -86,13 +86,15 @@ export function CaseStatusBadge({ status }: { status: CaseStatus }) {
     open: "border-[#E8EBF0] bg-[#F3F5F8] text-[#475569]",
     under_review: "border-[#BFDBFE] bg-[#EFF6FF] text-[#315EFB]",
     escalated: "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]",
+    insufficient_evidence: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
     cleared: "border-[#A7F3D0] bg-[#ECFDF5] text-[#0D7A5F]",
   };
   const labels: Record<CaseStatus, string> = {
     open: "Open",
-    under_review: "Under Review",
-    escalated: "Escalated",
-    cleared: "Cleared",
+    under_review: "Under Investigation",
+    escalated: "Escalated for Review",
+    insufficient_evidence: "Insufficient Evidence",
+    cleared: "Closed — No Further Action",
   };
   return (
     <span

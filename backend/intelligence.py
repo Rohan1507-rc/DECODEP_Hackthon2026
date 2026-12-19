@@ -1251,6 +1251,7 @@ class IntelligenceService:
             sim_data = json.loads(sim_path.read_text(encoding="utf-8"))
 
         pooled_map = (sim_data or {}).get("pooled_oof_by_model") or {}
+        ci_map = (sim_data or {}).get("uncertainty_intervals") or {}
         if baseline_path.is_file():
             bdata = json.loads(baseline_path.read_text(encoding="utf-8"))
             for row in models_table:
@@ -1259,6 +1260,8 @@ class IntelligenceService:
                 row["pooled_oof_roc_auc"] = exp.get("pooled_oof_roc_auc")
                 row["pooled_oof_pr_auc"] = exp.get("pooled_oof_pr_auc")
                 row["pooled_top_240"] = (pooled_map.get(k) or {}).get("pooled_top_240")
+                row["roc_auc_ci95"] = (ci_map.get(k) or {}).get("roc_auc_ci95")
+                row["pr_auc_ci95"] = (ci_map.get(k) or {}).get("pr_auc_ci95")
 
         if sim_data is not None:
             rules = sim_data.get("rules_baseline_5fold_cv")
@@ -1281,6 +1284,8 @@ class IntelligenceService:
                         "pooled_oof_roc_auc": r_pool.get("pooled_oof_roc_auc"),
                         "pooled_oof_pr_auc": r_pool.get("pooled_oof_pr_auc"),
                         "pooled_top_240": r_pool.get("pooled_top_240"),
+                        "roc_auc_ci95": (ci_map.get("rules_heuristic_3") or {}).get("roc_auc_ci95"),
+                        "pr_auc_ci95": (ci_map.get("rules_heuristic_3") or {}).get("pr_auc_ci95"),
                         "tie_handling": r_pool.get("tie_handling"),
                     },
                 )

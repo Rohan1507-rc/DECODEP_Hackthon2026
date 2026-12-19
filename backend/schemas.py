@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-CaseStatus = Literal["open", "under_review", "escalated", "cleared"]
+CaseStatus = Literal["open", "under_review", "escalated", "insufficient_evidence", "cleared"]
 PredictionSource = Literal["cv_oof", "frozen_baseline_v1"]
 
 
@@ -257,6 +257,23 @@ class EvidenceStatement(BaseModel):
     severity: Literal["high", "elevated", "info"]
 
 
+class StructuredEvidenceItem(BaseModel):
+    title: str
+    detail: str
+    metric_label: str
+    metric_value: str
+    comparison_context: str
+    relevance: str
+    fact_type: Literal["measured", "interpretation"]
+
+
+class StructuredEvidenceSummary(BaseModel):
+    positive_risk_evidence: list[StructuredEvidenceItem]
+    counter_evidence: list[StructuredEvidenceItem]
+    missing_or_insufficient_evidence: list[StructuredEvidenceItem]
+    note: str
+
+
 class MonthlyActivityPoint(BaseModel):
     month: str
     tx_count: int
@@ -321,6 +338,7 @@ class AccountDossierResponse(BaseModel):
     customer_context: dict[str, float | int | str | None]
     feature_comparisons: list[FeatureEvidenceItem]
     evidence: list[EvidenceStatement]
+    evidence_summary: StructuredEvidenceSummary | None = None
     monthly_activity: list[MonthlyActivityPoint]
     top_counterparties: list[CounterpartySummaryItem]
     case: CaseRecord
@@ -409,6 +427,7 @@ class InvestigationReportResponse(BaseModel):
     summary: dict[str, float | int | str | None]
     feature_comparisons: list[FeatureEvidenceItem]
     evidence: list[EvidenceStatement]
+    evidence_summary: StructuredEvidenceSummary | None = None
     top_counterparties: list[CounterpartySummaryItem]
     recent_transactions: list[TransactionItem]
     notes: list[NoteItem]

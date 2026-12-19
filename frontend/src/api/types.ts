@@ -11,7 +11,7 @@ export type PageId =
   | "reports"
   | "datasets";
 
-export type CaseStatus = "open" | "under_review" | "escalated" | "cleared";
+export type CaseStatus = "open" | "under_review" | "escalated" | "insufficient_evidence" | "cleared";
 export type PredictionSource = "cv_oof" | "frozen_baseline_v1";
 
 export interface DatasetMetadata {
@@ -202,6 +202,23 @@ export interface NoteItem {
   created_at: string;
 }
 
+export interface StructuredEvidenceItem {
+  title: string;
+  detail: string;
+  metric_label: string;
+  metric_value: string;
+  comparison_context: string;
+  relevance: string;
+  fact_type: "measured" | "interpretation";
+}
+
+export interface StructuredEvidenceSummary {
+  positive_risk_evidence: StructuredEvidenceItem[];
+  counter_evidence: StructuredEvidenceItem[];
+  missing_or_insufficient_evidence: StructuredEvidenceItem[];
+  note: string;
+}
+
 export interface AccountDossierResponse {
   account_id: string;
   customer_id: string | null;
@@ -221,6 +238,7 @@ export interface AccountDossierResponse {
   customer_context: Record<string, number | string | null>;
   feature_comparisons: FeatureEvidenceItem[];
   evidence: EvidenceStatement[];
+  evidence_summary?: StructuredEvidenceSummary | null;
   monthly_activity: MonthlyActivityPoint[];
   top_counterparties: CounterpartySummaryItem[];
   case: CaseRecord;
@@ -311,6 +329,7 @@ export interface InvestigationReportResponse {
   summary: Record<string, number | string | null>;
   feature_comparisons: FeatureEvidenceItem[];
   evidence: EvidenceStatement[];
+  evidence_summary?: StructuredEvidenceSummary | null;
   top_counterparties: CounterpartySummaryItem[];
   recent_transactions: TransactionItem[];
   notes: NoteItem[];

@@ -31,6 +31,7 @@ from .reports import (
     KEY_FEATURE_SPECS,
     STANDARD_LIMITATIONS,
     build_evidence_statements,
+    build_structured_evidence_summary,
     render_report_csv,
     render_report_markdown,
 )
@@ -63,6 +64,7 @@ from .schemas import (
     PredictionListResponse,
     RunListResponse,
     RunRecord,
+    StructuredEvidenceSummary,
     SystemStatusResponse,
     TransactionItem,
     TransactionListResponse,
@@ -473,6 +475,12 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             model_score=float(pred["model_score"]) if pred else None,
             prediction_source=str(pred["prediction_source"]) if pred else None,
         )
+        ev_summary_raw = build_structured_evidence_summary(
+            feat_row=feat_row,
+            pop_stats=pop_stats,
+            model_score=float(pred["model_score"]) if pred else None,
+            prediction_source=str(pred["prediction_source"]) if pred else None,
+        )
         monthly = duck.query_account_monthly_activity(account_id)
         top_cps = duck.query_account_counterparties(account_id, limit=15)
         case = store.get_case(account_id)
@@ -523,6 +531,7 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             customer_context={k: feat_row.get(k) for k in cust_keys},
             feature_comparisons=feature_items,
             evidence=[EvidenceStatement(**e) for e in ev_raw],
+            evidence_summary=StructuredEvidenceSummary(**ev_summary_raw),
             monthly_activity=[MonthlyActivityPoint(**m) for m in monthly],
             top_counterparties=[CounterpartySummaryItem(**c) for c in top_cps],
             case=CaseRecord(**case),
@@ -815,6 +824,7 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             summary=dossier.summary,
             feature_comparisons=dossier.feature_comparisons,
             evidence=dossier.evidence,
+            evidence_summary=dossier.evidence_summary,
             top_counterparties=dossier.top_counterparties,
             recent_transactions=[TransactionItem(**t) for t in txns],
             notes=dossier.notes,

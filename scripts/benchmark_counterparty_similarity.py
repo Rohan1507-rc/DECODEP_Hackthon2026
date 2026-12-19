@@ -69,6 +69,68 @@ def _rank_desc(account_ids: pd.Series, scores: np.ndarray) -> list[str]:
     return df["account_id"].tolist()
 
 
+def _bootstrap_auc_ci(
+    y_true: np.ndarray,
+    y_score: np.ndarray,
+    customer_ids: np.ndarray,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> dict[str, object]:
+    """Customer-clustered stratified bootstrap 95% CIs for pooled OOF ROC-AUC and PR-AUC.
+
+    Resamples `customer_id` clusters (stratified by whether the customer has >=1
+    labelled mule account) so sibling accounts owned by the same customer are
+    drawn together, matching `StratifiedGroupKFold(customer_id)`.
+    """
+    rng = np.random.default_rng(seed)
+    cust_to_indices: dict[str, list[int]] = {}
+    for idx, cid in enumerate(customer_ids):
+        cust_to_indices.setdefault(str(cid), []).append(idx)
+
+    pos_clusters: list[np.ndarray] = []
+    neg_clusters: list[np.ndarray] = []
+    for idxs in cust_to_indices.values():
+        arr = np.asarray(idxs, dtype=int)
+        if np.any(y_true[arr] == 1):
+            pos_clusters.append(arr)
+        else:
+            neg_clusters.append(arr)
+
+    n_pos = len(pos_clusters)
+    n_neg = len(neg_clusters)
+    rocs = np.empty(n_boot, dtype=float)
+    prs = np.empty(n_boot, dtype=float)
+    for i in range(n_boot):
+        p_pick = rng.integers(0, n_pos, size=n_pos)
+        n_pick = rng.integers(0, n_neg, size=n_neg)
+        idx = np.concatenate(
+            [pos_clusters[j] for j in p_pick] + [neg_clusters[j] for j in n_pick]
+        )
+        yb = y_true[idx]
+        sb = y_score[idx]
+        rocs[i] = roc_auc_score(yb, sb)
+        prs[i] = average_precision_score(yb, sb)
+    return {
+        "roc_auc_ci95": {
+            "low": round(float(np.percentile(rocs, 2.5)), 4),
+            "high": round(float(np.percentile(rocs, 97.5)), 4),
+        },
+        "pr_auc_ci95": {
+            "low": round(float(np.percentile(prs, 2.5)), 4),
+            "high": round(float(np.percentile(prs, 97.5)), 4),
+        },
+        "n_bootstrap": n_boot,
+        "seed": seed,
+        "clustering": "customer_id",
+        "n_customer_clusters": n_pos + n_neg,
+        "n_positive_clusters": n_pos,
+        "methodology": (
+            "Customer-clustered stratified bootstrap on pooled OOF predictions "
+            "(reflects evaluation-sample uncertainty, not fold retraining variance)."
+        ),
+    }
+
+
 def main() -> None:
     t0 = time.perf_counter()
     con = duckdb.connect(":memory:")
@@ -249,25 +311,53 @@ def main() -> None:
         ),
     }
 
-    # Pooled Top-240 for all 4 ML models + ML vs Graph overlap (HGB-114 vs Adamic-Adar)
-    oof_df = pd.read_csv(OOF_CSV)
+    # Pooled Top-240 + Review Capacity Analysis (50, 100, 240, 500) + Bootstrap 95% CIs
+    oof_df = pd.read_csv(OOF_CSV).merge(
+        tr[["account_id", "customer_id"]], on="account_id", how="inner"
+    )
+    y_oof = oof_df["is_mule"].to_numpy(int)
+    oof_groups = oof_df["customer_id"].astype(str).to_numpy()
+    capacities = (50, 100, 240, 500)
     pooled_by_model: dict[str, dict] = {"rules_heuristic_3": rules_pooled}
+    review_capacity: dict[str, list[dict]] = {
+        "rules_heuristic_3": [
+            _eval_budget(rules_ranked, train_labels, cap, total_mules, base_rate)
+            for cap in capacities
+        ]
+    }
+    uncertainty_intervals: dict[str, dict] = {
+        "rules_heuristic_3": _bootstrap_auc_ci(
+            y_all, rule_score, groups, n_boot=1000, seed=42
+        ),
+    }
+
+    ranked_by_model: dict[str, list[str]] = {"rules_heuristic_3": rules_ranked}
     for col, key in (
         ("score_dummy_stratified", "dummy_stratified"),
         ("score_logreg_all_114", "logreg_all_114"),
         ("score_hgb_all_114", "hgb_all_114"),
         ("score_hgb_no_balances_108", "hgb_no_balances_108"),
     ):
-        ranked = _rank_desc(oof_df["account_id"], oof_df[col].to_numpy(float))
+        scores_col = oof_df[col].to_numpy(float)
+        ranked = _rank_desc(oof_df["account_id"], scores_col)
+        ranked_by_model[key] = ranked
         pooled_by_model[key] = {
             "pooled_top_240": _eval_budget(ranked, train_labels, 240, total_mules, base_rate),
         }
+        review_capacity[key] = [
+            _eval_budget(ranked, train_labels, cap, total_mules, base_rate)
+            for cap in capacities
+        ]
+        if key != "dummy_stratified":
+            uncertainty_intervals[key] = _bootstrap_auc_ci(
+                y_oof, scores_col, oof_groups, n_boot=1000, seed=42
+            )
 
     # Exact ML (HGB-114 Top 240) vs Graph (Adamic-Adar min_shared_cp=2 Top 240) overlap
-    ml_top240_list = _rank_desc(
-        oof_df["account_id"], oof_df["score_hgb_all_114"].to_numpy(float)
-    )[:240]
-    graph_top240_list = ranked_aa_by_tier[2][:240]
+    ml_ranked_all = ranked_by_model["hgb_all_114"]
+    graph_train_ranked = [a for a in ranked_aa_by_tier[2] if a in train_labels]
+    ml_top240_list = ml_ranked_all[:240]
+    graph_top240_list = graph_train_ranked[:240]
     ml_set = set(ml_top240_list)
     graph_set = set(graph_top240_list)
     both_set = ml_set & graph_set
@@ -281,6 +371,42 @@ def main() -> None:
     ml_only_mules = sum(train_labels[a] for a in ml_only_set)
     graph_only_mules = sum(train_labels[a] for a in graph_only_set)
     combined_mules = sum(train_labels[a] for a in combined_set)
+
+    # Fixed-Budget Graph Reranking Experiment (total budget = 240)
+    fixed_budget_strategies = []
+    for label, ml_keep_n, graph_add_n in (
+        ("ML Top 240 (Baseline)", 240, 0),
+        ("ML Top 200 + Graph 40", 200, 40),
+        ("ML Top 190 + Graph 50", 190, 50),
+        ("ML Top 150 + Graph 90", 150, 90),
+    ):
+        ml_keep = ml_ranked_all[:ml_keep_n]
+        ml_keep_set = set(ml_keep)
+        graph_add = [a for a in graph_train_ranked if a not in ml_keep_set][:graph_add_n]
+        queue = ml_keep + graph_add
+        queue_set = set(queue)
+        displaced = [a for a in ml_top240_list if a not in queue_set]
+        gained = [a for a in queue if a not in ml_set]
+        mules_cap = sum(train_labels[a] for a in queue)
+        mules_displaced = sum(train_labels[a] for a in displaced)
+        mules_gained = sum(train_labels[a] for a in gained)
+        prec = mules_cap / len(queue) if queue else 0.0
+        rec = mules_cap / total_mules if total_mules else 0.0
+        fixed_budget_strategies.append({
+            "strategy": label,
+            "ml_slots": ml_keep_n,
+            "graph_slots": len(graph_add),
+            "accounts_reviewed": len(queue),
+            "mules_captured": mules_cap,
+            "precision": round(prec, 5),
+            "recall_of_263": round(rec, 5),
+            "lift": round((prec / base_rate) if base_rate > 0 else 0.0, 3),
+            "unique_additional_accounts": len(gained),
+            "additional_mules_found": mules_gained,
+            "accounts_displaced_from_ml_queue": len(displaced),
+            "ml_mules_displaced": mules_displaced,
+            "net_mule_delta_vs_ml_240": mules_cap - ml_mules,
+        })
 
     overlap_summary = {
         "eligible_population": n_train,
@@ -334,6 +460,23 @@ def main() -> None:
         "rules_baseline_5fold_cv": rules_agg,
         "pooled_oof_by_model": pooled_by_model,
         "ml_vs_graph_overlap": overlap_summary,
+        "fixed_budget_graph_experiment": {
+            "eligible_population": n_train,
+            "total_labelled_mules": total_mules,
+            "base_rate": round(base_rate, 6),
+            "budget": 240,
+            "ml_source": "hgb_all_114 (cv_oof)",
+            "graph_source": "adamic_adar (min_shared_cp >= 2)",
+            "strategies": fixed_budget_strategies,
+        },
+        "review_capacity_analysis": {
+            "eligible_population": n_train,
+            "total_labelled_mules": total_mules,
+            "base_rate": round(base_rate, 6),
+            "capacities": list(capacities),
+            "by_model": review_capacity,
+        },
+        "uncertainty_intervals": uncertainty_intervals,
         "elapsed_sec": round(time.perf_counter() - t0, 2),
         "note": (
             "Evaluated strictly on the 24,023 labelled training accounts (263 mules). "

@@ -96,6 +96,21 @@ Evaluated on the **same `24,023` eligible training accounts (`263` mules)**:
 
 **Honest Interpretation:** `Adamic-Adar` alone delivers `13.32×` lift, and `33/35` of its Top-240 mules are already captured by `HGB-114` (which already ingests `shared_cp_cnt` and `two_hop_peer_acct_cnt`). Reviewing the extra `201` graph-only accounts yields `2` incremental mules (`+0.76 pp` recall), so graph clustering is most valuable for **cluster triage & explainability** (`16/32` mule density at `min_shared_cp=3`) rather than replacing supervised ML ranking.
 
+### Fixed-Budget Graph Reranking Experiment (`Budget = 240`, Same `24,023` Accounts)
+| Queue Strategy | Mules Captured | Precision | Recall (of 263) | Lift | ML Mules Displaced | Net Delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **ML Top 240 (Baseline)** | `160` | `66.67%` | `60.84%` | `60.90×` | `0` | `0` |
+| **ML Top 200 + Graph 40** | `145` | `60.42%` | `55.13%` | `55.19×` | `15` | `-15` |
+| **ML Top 190 + Graph 50** | `143` | `59.58%` | `54.37%` | `54.43×` | `17` | `-17` |
+| **ML Top 150 + Graph 90** | `127` | `52.92%` | `48.29%` | `48.34×` | `33` | `-33` |
+
+*Conclusion:* Displacing ML queue slots with graph-only candidates **degrades** fixed-budget capture at every tested split (`-15` to `-33` mules). Graph intelligence is therefore positioned strictly for investigation corroboration and cluster context.
+
+### Review Capacity Analysis & Customer-Clustered Bootstrap 95% CIs (`n=1,000`, `24,005` `customer_id` clusters)
+- **HGB-114 Clustered 95% CI:** ROC-AUC `[0.8716, 0.9263]` · PR-AUC `[0.5306, 0.6487]` *(pooled OOF evaluation uncertainty, not fold retraining variance)*
+- **HGB-108 (No Balances) Clustered 95% CI:** ROC-AUC `[0.8656, 0.9219]` · PR-AUC `[0.5282, 0.6509]`
+- **HGB-114 Review Capacity:** `Top 50`: `44/50` (`88.0%` prec, `16.7%` rec, `80.4×` lift) · `Top 100`: `80/100` (`80.0%` prec, `30.4%` rec, `73.1×` lift) · `Top 240`: `160/240` (`66.7%` prec, `60.8%` rec, `60.9×` lift) · `Top 500`: `192/500` (`38.4%` prec, `73.0%` rec, `35.1×` lift).
+
 ---
 
 ## 5. Investigation Workflow & Technology Stack

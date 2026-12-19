@@ -238,22 +238,28 @@ export function AccountInvestigationPage({
                   {dossier.score_display_label}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <label htmlFor="case-status-select" className="text-xs font-medium text-[#697386]">
-                  Case Status
-                </label>
-                <select
-                  id="case-status-select"
-                  value={caseStatus}
-                  disabled={savingCase}
-                  onChange={(e) => void handleStatusSave(e.target.value as CaseStatus)}
-                  className="rounded border border-[#D5DBE4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#171923]"
-                >
-                  <option value="open">Open</option>
-                  <option value="under_review">Under Review</option>
-                  <option value="escalated">Escalated</option>
-                  <option value="cleared">Cleared</option>
-                </select>
+              <div className="flex flex-col items-start gap-1.5 lg:items-end">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="case-status-select" className="text-xs font-medium text-[#697386]">
+                    Case Status
+                  </label>
+                  <select
+                    id="case-status-select"
+                    value={caseStatus}
+                    disabled={savingCase}
+                    onChange={(e) => void handleStatusSave(e.target.value as CaseStatus)}
+                    className="rounded border border-[#D5DBE4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#171923]"
+                  >
+                    <option value="open">Open</option>
+                    <option value="under_review">Under Investigation</option>
+                    <option value="escalated">Escalated for Review</option>
+                    <option value="insufficient_evidence">Insufficient Evidence</option>
+                    <option value="cleared">Closed — No Further Action</option>
+                  </select>
+                </div>
+                <span className="text-[10px] text-[#8792A2]">
+                  Investigation status only — not a legal or guilt determination.
+                </span>
               </div>
             </div>
           </Card>
@@ -266,6 +272,94 @@ export function AccountInvestigationPage({
             <MetricCard label="Counterparties" value={fmtInt(Number(dossier.summary.distinct_cp_cnt ?? 0))} sublabel={`${fmtInt(Number(dossier.summary.two_hop_peer_acct_cnt ?? 0))} 2-hop peers`} badge="Bipartite" />
             <MetricCard label="Reversals" value={fmtInt(Number(dossier.summary.reversal_cnt ?? 0))} sublabel={fmtFeatureValue(dossier.summary.reversal_share, "ratio")} badge="Negative" />
           </div>
+
+          {/* Structured Evidence Analysis: Positive, Counter, Missing */}
+          {dossier.evidence_summary && (
+            <Card className="p-5">
+              <div className="mb-3">
+                <h3 className="text-sm font-semibold text-[#171923]">
+                  Structured Evidence Analysis
+                </h3>
+                <p className="text-xs text-[#697386]">
+                  {dossier.evidence_summary.note}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {(
+                  [
+                    {
+                      key: "positive_risk_evidence",
+                      heading: "Positive Risk Evidence",
+                      border: "border-[#FDE68A]",
+                      bg: "bg-[#FFFBEB]",
+                      badge: "text-[#B45309]",
+                      items: dossier.evidence_summary.positive_risk_evidence,
+                      empty: "No elevated risk indicators above 90th percentile.",
+                    },
+                    {
+                      key: "counter_evidence",
+                      heading: "Counter-Evidence (Mitigating Context)",
+                      border: "border-[#A7F3D0]",
+                      bg: "bg-[#ECFDF5]",
+                      badge: "text-[#047857]",
+                      items: dossier.evidence_summary.counter_evidence,
+                      empty: "No mitigating historical signals recorded.",
+                    },
+                    {
+                      key: "missing_or_insufficient_evidence",
+                      heading: "Missing or Insufficient Evidence",
+                      border: "border-[#CBD5E1]",
+                      bg: "bg-[#F8FAFC]",
+                      badge: "text-[#475569]",
+                      items: dossier.evidence_summary.missing_or_insufficient_evidence,
+                      empty: "No data completeness gaps flagged.",
+                    },
+                  ] as const
+                ).map((bucket) => (
+                  <div
+                    key={bucket.key}
+                    className={`rounded-lg border ${bucket.border} ${bucket.bg} p-3.5`}
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <h4 className={`text-xs font-semibold ${bucket.badge}`}>
+                        {bucket.heading}
+                      </h4>
+                      <span className="mono text-[11px] font-medium text-[#697386]">
+                        {bucket.items.length}
+                      </span>
+                    </div>
+                    {bucket.items.length === 0 ? (
+                      <p className="text-xs text-[#697386]">{bucket.empty}</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {bucket.items.map((item, idx) => (
+                          <div
+                            key={`${bucket.key}-${item.metric_label}-${idx}`}
+                            className="rounded border border-[#E8EBF0] bg-white p-2.5 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="font-semibold text-[#171923]">{item.title}</span>
+                              <FactTag type={item.fact_type} />
+                            </div>
+                            <p className="mono mt-1 text-[11px] font-medium text-[#315EFB]">
+                              {item.metric_label}: {item.metric_value}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#697386]">
+                              {item.comparison_context}
+                            </p>
+                            <p className="mt-1 leading-relaxed text-[#475569]">{item.detail}</p>
+                            <p className="mt-1 text-[11px] italic text-[#697386]">
+                              {item.relevance}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           {/* Evidence: Measured Facts vs Interpretations */}
           <Card className="p-5">

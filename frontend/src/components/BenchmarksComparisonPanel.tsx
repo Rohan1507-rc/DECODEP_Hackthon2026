@@ -13,6 +13,7 @@ const fmtStat = (s?: { mean: number; std: number } | null, pct = false) => {
 export function BenchmarksComparisonPanel() {
   const [data, setData] = useState<BenchmarksSummaryResponse | null>(null);
   const [tier, setTier] = useState<"min_shared_cp_3" | "min_shared_cp_2">("min_shared_cp_3");
+  const [capacity, setCapacity] = useState<number>(240);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -90,9 +91,21 @@ export function BenchmarksComparisonPanel() {
                   <td className="mono py-2.5 pr-3">{fmtStat(m.recall_at_1pct, true)}</td>
                   <td className="mono py-2.5 pr-3">{fmtStat(m.precision_at_1pct, true)}</td>
                   <td className="mono py-2.5 pr-3">
-                    {m.pooled_oof_roc_auc != null && m.pooled_oof_pr_auc != null
-                      ? `${m.pooled_oof_roc_auc.toFixed(4)} / ${m.pooled_oof_pr_auc.toFixed(4)}`
-                      : "—"}
+                    {m.pooled_oof_roc_auc != null && m.pooled_oof_pr_auc != null ? (
+                      <div>
+                        <span>
+                          {m.pooled_oof_roc_auc.toFixed(4)} / {m.pooled_oof_pr_auc.toFixed(4)}
+                        </span>
+                        {m.roc_auc_ci95 && m.pr_auc_ci95 && (
+                          <p className="text-[10px] text-[#8792A2]">
+                            Clustered 95% CI: [{m.roc_auc_ci95.low.toFixed(3)}–{m.roc_auc_ci95.high.toFixed(3)}] / [
+                            {m.pr_auc_ci95.low.toFixed(3)}–{m.pr_auc_ci95.high.toFixed(3)}]
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="mono py-2.5">
                     {m.pooled_top_240
@@ -180,6 +193,136 @@ export function BenchmarksComparisonPanel() {
             establish statistical superiority. Graph ranking is used for cluster corroboration and
             explainability, not as a replacement for supervised ML.
           </p>
+        </Card>
+      )}
+
+      {data.counterparty_similarity?.review_capacity_analysis && (
+        <Card className="p-5">
+          {(() => {
+            const capData = data.counterparty_similarity!.review_capacity_analysis!;
+            const modelLabels: Record<string, string> = {
+              hgb_all_114: "HistGradientBoosting (All 114)",
+              hgb_no_balances_108: "HGB No Balances (108)",
+              logreg_all_114: "Logistic Regression (114)",
+              rules_heuristic_3: "Rules Heuristic (3 signals)",
+              dummy_stratified: "Dummy Stratified",
+            };
+            return (
+              <>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#171923]">
+                      Review Capacity Analysis (Pooled OOF · {capData.eligible_population.toLocaleString("en-IN")} Eligible Train Accounts)
+                    </h3>
+                    <p className="text-xs text-[#697386]">
+                      Operational capture against {capData.total_labelled_mules} labelled mules (base rate {(capData.base_rate * 100).toFixed(3)}%)
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-md border border-[#E8EBF0] bg-[#F8F9FB] p-0.5 text-xs">
+                    {capData.capacities.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setCapacity(c)}
+                        className={`rounded px-2.5 py-1 font-medium ${
+                          capacity === c ? "bg-white text-[#315EFB] shadow-xs" : "text-[#697386]"
+                        }`}
+                      >
+                        Top {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E8EBF0] text-[#697386]">
+                        <th className="py-2 pr-3">Model</th>
+                        <th className="py-2 pr-3">Reviewed</th>
+                        <th className="py-2 pr-3">Mules Captured</th>
+                        <th className="py-2 pr-3">Precision</th>
+                        <th className="py-2 pr-3">Recall (of 263)</th>
+                        <th className="py-2">Lift vs Base Rate</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8EBF0]">
+                      {Object.entries(capData.by_model).map(([mKey, rows]) => {
+                        const row = rows.find((r) => r.budget === capacity) ?? rows[0];
+                        if (!row) return null;
+                        return (
+                          <tr key={mKey} className="hover:bg-[#F8F9FB]">
+                            <td className="py-2 pr-3 font-medium text-[#171923]">
+                              {modelLabels[mKey] ?? mKey}
+                            </td>
+                            <td className="mono py-2 pr-3">{row.train_accounts_reviewed}</td>
+                            <td className="mono py-2 pr-3 font-semibold text-[#315EFB]">
+                              {row.mules_identified}
+                            </td>
+                            <td className="mono py-2 pr-3">{(row.precision * 100).toFixed(2)}%</td>
+                            <td className="mono py-2 pr-3">{(row.recall_of_263 * 100).toFixed(2)}%</td>
+                            <td className="mono py-2">{row.lift.toFixed(2)}×</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
+        </Card>
+      )}
+
+      {data.counterparty_similarity?.fixed_budget_graph_experiment && (
+        <Card className="p-5">
+          {(() => {
+            const fb = data.counterparty_similarity!.fixed_budget_graph_experiment!;
+            return (
+              <>
+                <div className="mb-3">
+                  <h3 className="text-sm font-semibold text-[#171923]">
+                    Fixed-Budget Graph Reranking Experiment (Budget = {fb.budget} Accounts)
+                  </h3>
+                  <p className="text-xs text-[#697386]">
+                    Tests whether displacing {fb.ml_source} slots with {fb.graph_source} improves fixed-budget mule capture on {fb.eligible_population.toLocaleString("en-IN")} training accounts.
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E8EBF0] text-[#697386]">
+                        <th className="py-2 pr-3">Queue Strategy</th>
+                        <th className="py-2 pr-3">Mules Captured</th>
+                        <th className="py-2 pr-3">Precision</th>
+                        <th className="py-2 pr-3">Recall (of 263)</th>
+                        <th className="py-2 pr-3">Lift</th>
+                        <th className="py-2 pr-3">ML Mules Displaced</th>
+                        <th className="py-2">Net Delta</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8EBF0]">
+                      {fb.strategies.map((s) => (
+                        <tr key={s.strategy} className="hover:bg-[#F8F9FB]">
+                          <td className="py-2 pr-3 font-medium text-[#171923]">{s.strategy}</td>
+                          <td className="mono py-2 pr-3 font-semibold">{s.mules_captured}</td>
+                          <td className="mono py-2 pr-3">{(s.precision * 100).toFixed(2)}%</td>
+                          <td className="mono py-2 pr-3">{(s.recall_of_263 * 100).toFixed(2)}%</td>
+                          <td className="mono py-2 pr-3">{s.lift.toFixed(2)}×</td>
+                          <td className="mono py-2 pr-3 text-[#B45309]">{s.ml_mules_displaced}</td>
+                          <td className={`mono py-2 font-semibold ${s.net_mule_delta_vs_ml_240 < 0 ? "text-[#DC2626]" : "text-[#171923]"}`}>
+                            {s.net_mule_delta_vs_ml_240 > 0 ? `+${s.net_mule_delta_vs_ml_240}` : s.net_mule_delta_vs_ml_240}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 text-[11px] text-[#697386]">
+                  <strong>Honest experimental result:</strong> Displacing top ML queue slots with graph-only Adamic-Adar candidates reduces fixed-budget mule capture at every tested split (−15 to −33 mules) because HGB-114 already captures 33 of the 35 graph-top-240 mules. Graph intelligence is therefore used for investigation corroboration and cluster triage, not ML queue displacement.
+                </p>
+              </>
+            );
+          })()}
         </Card>
       )}
 
