@@ -9,8 +9,15 @@ dist/
 node_modules/
 data/aml/*.csv
 data/aml/*.txt
+data/nfpc/
+data/**/*.csv
+data/**/*.txt
+data/**/*.zip
 *.parquet
+*.feather
+*.arrow
 !data/aml/README.md
+!data/nfpc/README.md
 
 # secrets and local credentials
 .env
@@ -26,12 +33,23 @@ kaggle.json
 *.sqlite3
 *.duckdb
 *.duckdb.wal
+*.duckdb.tmp
 *.joblib
 *.pkl
+*.pickle
+*.onnx
+*.cbm
+*.lgb
+*.xgb
+models/
+artifacts/
 
 # temporary files
 *.tmp
+*.temp
 *.log
+duckdb_tmp/
+tmp/
 
 # generated figures (regenerate on real data)
 docs/img/*.png
