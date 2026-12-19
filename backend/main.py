@@ -14,26 +14,52 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .config import AUDIT_LABEL_WARNING, SCORE_DISPLAY_LABEL, Settings, load_settings
 from .db import MetadataStore, utc_now_iso
 from .duck import DuckDataService
 from .inference import InferenceService, RunConflictError, register_available_models
 from .logging_setup import configure_logging, get_logger
+from .reports import (
+    KEY_FEATURE_SPECS,
+    STANDARD_LIMITATIONS,
+    build_evidence_statements,
+    render_report_csv,
+    render_report_markdown,
+)
 from .schemas import (
+    AccountDossierResponse,
+    AccountListItem,
+    AccountListResponse,
     AuditReferenceItem,
     AuditReferenceResponse,
+    CaseRecord,
+    CaseStatusUpdate,
+    CounterpartySummaryItem,
+    CreateNoteRequest,
     CreateRunRequest,
     DatasetMetadataResponse,
+    DatasetValidationResponse,
+    EvidenceStatement,
+    FeatureEvidenceItem,
     HealthResponse,
+    InvestigationReportResponse,
     ModelListResponse,
     ModelSummary,
+    MonthlyActivityPoint,
+    NetworkEdge,
+    NetworkNode,
+    NetworkSubgraphResponse,
+    NoteItem,
+    OverviewResponse,
     PredictionItem,
     PredictionListResponse,
     RunListResponse,
     RunRecord,
     SystemStatusResponse,
+    TransactionItem,
+    TransactionListResponse,
 )
 
 logger = get_logger("api")
@@ -384,6 +410,401 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             limit=limit,
             offset=offset,
             items=[AuditReferenceItem(**r, warning=AUDIT_LABEL_WARNING) for r in rows],
+        )
+
+    def _resolve_run(
+        store: MetadataStore, s: Settings, run_id: str | None
+    ) -> tuple[dict | None, object | None]:
+        run = store.get_run(run_id) if run_id else store.get_latest_completed_run()
+        if run is None or run["status"] != "completed" or not run.get("snapshot_filename"):
+            return run, None
+        snap = s.runs_dir / str(run["snapshot_filename"])
+        return run, snap if snap.is_file() else None
+
+    def _build_dossier(
+        account_id: str,
+        request: Request,
+        run_id: str | None = None,
+        confirm_audit_mode: bool = False,
+    ) -> AccountDossierResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        feat_row = duck.get_account_features_row(account_id)
+        if feat_row is None:
+            raise HTTPException(status_code=404, detail="Account not found.")
+
+        run, snap = _resolve_run(store, s, run_id)
+        pred = duck.get_account_prediction(account_id, snap)
+        pop_stats = duck.get_population_stats([spec[0] for spec in KEY_FEATURE_SPECS])
+        tr_ids, _te_ids = duck.load_split_ids()
+        split_role = (
+            "TRAINING / EVALUATION REFERENCE"
+            if account_id in tr_ids
+            else "UNLABELLED TEST ACCOUNT"
+        )
+
+        feature_items = [
+            FeatureEvidenceItem(
+                feature=col,
+                label=label,
+                group=group,
+                value=feat_row.get(col),
+                population_median=pop_stats.get(col, {}).get("median"),
+                population_p90=pop_stats.get(col, {}).get("p90"),
+                unit=unit,
+            )
+            for col, label, group, unit in KEY_FEATURE_SPECS
+        ]
+        ev_raw = build_evidence_statements(
+            feat_row=feat_row,
+            pop_stats=pop_stats,
+            model_score=float(pred["model_score"]) if pred else None,
+            prediction_source=str(pred["prediction_source"]) if pred else None,
+        )
+        monthly = duck.query_account_monthly_activity(account_id)
+        top_cps = duck.query_account_counterparties(account_id, limit=15)
+        case = store.get_case(account_id)
+        notes = store.list_notes(account_id)
+
+        audit_is_mule = None
+        audit_warning = None
+        if confirm_audit_mode and account_id in tr_ids:
+            lbls, _ = duck.read_train_audit_labels(limit=1, offset=0, account_id=account_id)
+            if lbls:
+                audit_is_mule = lbls[0]["is_mule"]
+                audit_warning = AUDIT_LABEL_WARNING
+
+        summary_keys = (
+            "tx_cnt", "credit_cnt", "debit_cnt", "active_days", "span_days",
+            "gross_credit_inr", "gross_debit_inr", "net_cashflow_inr",
+            "reversal_cnt", "reversal_share", "reversal_abs_amt_inr",
+            "distinct_cp_cnt", "shared_cp_cnt", "two_hop_peer_acct_cnt",
+            "rapid_pass_through_cnt", "max_gap_days", "near_50k_structuring_share",
+            "product_family", "kyc_compliant", "rural_branch", "account_age_at_cutoff_days",
+        )
+        cust_keys = (
+            "customer_age_years", "rel_tenure_years", "pan_available",
+            "aadhaar_available", "passport_available", "mobile_banking_flag",
+            "internet_banking_flag", "customer_acct_cnt", "pin_mismatch_flag",
+            "branch_cust_pin_mismatch", "kyc_before_open_flag",
+        )
+        return AccountDossierResponse(
+            account_id=account_id,
+            customer_id=feat_row.get("customer_id"),
+            currency=str(feat_row.get("currency") or "INR"),
+            run_id=run["run_id"] if run else None,
+            model_id=run["model_id"] if run else None,
+            model_version=(
+                pred["model_version"]
+                if pred
+                else (run["model_version"] if run else None)
+            ),
+            feature_version=pred["feature_version"] if pred else None,
+            dataset_fingerprint=pred["dataset_fingerprint"] if pred else None,
+            model_score=float(pred["model_score"]) if pred else None,
+            score_display_label=SCORE_DISPLAY_LABEL,
+            prediction_source=pred["prediction_source"] if pred else None,
+            prediction_timestamp=pred["prediction_timestamp"] if pred else None,
+            split_role=pred["split_role"] if pred else split_role,
+            has_tx=bool(int(feat_row.get("has_tx") or 0)),
+            summary={k: feat_row.get(k) for k in summary_keys},
+            customer_context={k: feat_row.get(k) for k in cust_keys},
+            feature_comparisons=feature_items,
+            evidence=[EvidenceStatement(**e) for e in ev_raw],
+            monthly_activity=[MonthlyActivityPoint(**m) for m in monthly],
+            top_counterparties=[CounterpartySummaryItem(**c) for c in top_cps],
+            case=CaseRecord(**case),
+            notes=[NoteItem(**n) for n in notes],
+            limitations=list(STANDARD_LIMITATIONS),
+            audit_is_mule=audit_is_mule,
+            audit_warning=audit_warning,
+        )
+
+    @app.get("/api/overview", response_model=OverviewResponse)
+    def overview(request: Request) -> OverviewResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        ds = store.get_dataset(s.dataset_id)
+        if ds is None:
+            raise HTTPException(status_code=404, detail="Registered dataset metadata not found.")
+        models_cnt = len(store.list_models())
+        run_rows, _ = store.list_runs(limit=10, offset=0)
+        latest, snap = _resolve_run(store, s, None)
+        analytics = duck.overview_analytics(snap)
+        return OverviewResponse(
+            dataset=DatasetMetadataResponse(**ds),
+            models_available=models_cnt,
+            latest_run=_to_run_record(latest, s.runs_dir) if latest else None,
+            recent_runs=[_to_run_record(r, s.runs_dir) for r in run_rows],
+            score_histogram_frozen=analytics["score_histogram_frozen"],
+            score_histogram_oof=analytics["score_histogram_oof"],
+            activity_buckets=analytics["activity_buckets"],
+            yearly_tx_volume=analytics["yearly_tx_volume"],
+            score_display_label=SCORE_DISPLAY_LABEL,
+            disclaimer=(
+                "Dataset counts reflect observed NFPC Phase 1 records. "
+                "Model scores are uncalibrated triage rankings; cv_oof and "
+                "frozen_baseline_v1 distributions are shown separately."
+            ),
+        )
+
+    @app.post("/api/dataset/validate", response_model=DatasetValidationResponse)
+    def revalidate_dataset(request: Request) -> DatasetValidationResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        checks = duck.revalidate_dataset()
+        bad = (
+            checks.get("tx_null_keys", 0) > 0
+            or checks.get("cp_account_overlap", 0) > 0
+            or checks.get("train_test_overlap", 0) > 0
+        )
+        status: Literal["verified", "warning", "failed"] = "failed" if bad else "verified"
+        ds = store.get_dataset(s.dataset_id)
+        checked_at = utc_now_iso()
+        if ds:
+            ds["validation_status"] = status
+            ds["updated_at"] = checked_at
+            store.upsert_dataset(ds)
+        return DatasetValidationResponse(
+            dataset_id=s.dataset_id,
+            validation_status=status,
+            checks=checks,
+            checked_at=checked_at,
+        )
+
+    @app.get("/api/accounts", response_model=AccountListResponse)
+    def list_accounts(
+        request: Request,
+        prediction_source: Literal["frozen_baseline_v1", "cv_oof"] = Query(
+            default="frozen_baseline_v1"
+        ),
+        run_id: str | None = Query(default=None),
+        q: str | None = Query(default=None, max_length=64),
+        min_score: float | None = Query(default=None, ge=0.0, le=1.0),
+        max_score: float | None = Query(default=None, ge=0.0, le=1.0),
+        has_tx: bool | None = Query(default=None),
+        case_status: Literal["open", "under_review", "escalated", "cleared"] | None = Query(
+            default=None
+        ),
+        sort_by: Literal[
+            "model_score", "tx_cnt", "distinct_cp_cnt",
+            "gross_credit_inr", "gross_debit_inr", "account_id",
+        ] = Query(default="model_score"),
+        sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        confirm_audit_mode: bool = Query(default=False),
+    ) -> AccountListResponse:
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        run, snap = _resolve_run(store, s, run_id)
+        cases_map = store.list_cases_map()
+        rows, total = duck.query_accounts_enriched(
+            snapshot_path=snap,
+            prediction_source=prediction_source,
+            cases_map=cases_map,
+            q=q,
+            min_score=min_score,
+            max_score=max_score,
+            has_tx=has_tx,
+            case_status=case_status,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            limit=limit,
+            offset=offset,
+        )
+        # Never expose test labels; training labels only when explicitly opted into audit mode.
+        if confirm_audit_mode and prediction_source == "cv_oof" and rows:
+            lbls, _ = duck.read_train_audit_labels(limit=100_000, offset=0)
+            lmap = {x["account_id"]: x["is_mule"] for x in lbls}
+            for r in rows:
+                if r["account_id"] in lmap:
+                    r["audit_is_mule"] = lmap[r["account_id"]]
+                    r["audit_warning"] = AUDIT_LABEL_WARNING
+
+        return AccountListResponse(
+            run_id=run["run_id"] if run else None,
+            model_id=run["model_id"] if run else None,
+            prediction_source_filter=prediction_source,
+            score_display_label=SCORE_DISPLAY_LABEL,
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=[AccountListItem(**r) for r in rows],
+        )
+
+    @app.get("/api/accounts/{account_id}", response_model=AccountDossierResponse)
+    def get_account(
+        account_id: str,
+        request: Request,
+        run_id: str | None = Query(default=None),
+        confirm_audit_mode: bool = Query(default=False),
+    ) -> AccountDossierResponse:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        return _build_dossier(account_id, request, run_id=run_id,
+                              confirm_audit_mode=confirm_audit_mode)
+
+    @app.get("/api/accounts/{account_id}/transactions", response_model=TransactionListResponse)
+    def get_account_transactions(
+        account_id: str,
+        request: Request,
+        txn_type: Literal["D", "C"] | None = Query(default=None),
+        is_reversal: bool | None = Query(default=None),
+        sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> TransactionListResponse:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        duck: DuckDataService = request.app.state.duck
+        rows, total = duck.query_account_transactions(
+            account_id=account_id,
+            limit=limit,
+            offset=offset,
+            txn_type=txn_type,
+            is_reversal=is_reversal,
+            sort_dir=sort_dir,
+        )
+        return TransactionListResponse(
+            account_id=account_id,
+            currency="INR",
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=[TransactionItem(**r) for r in rows],
+        )
+
+    @app.patch("/api/accounts/{account_id}/case", response_model=CaseRecord)
+    def update_case(
+        account_id: str, body: CaseStatusUpdate, request: Request
+    ) -> CaseRecord:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        duck: DuckDataService = request.app.state.duck
+        store: MetadataStore = request.app.state.store
+        if duck.get_account_features_row(account_id) is None:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        rec = store.upsert_case(account_id, status=body.status, analyst_tag=body.analyst_tag)
+        return CaseRecord(**rec)
+
+    @app.post("/api/accounts/{account_id}/notes", response_model=NoteItem, status_code=201)
+    def create_note(
+        account_id: str, body: CreateNoteRequest, request: Request
+    ) -> NoteItem:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        duck: DuckDataService = request.app.state.duck
+        store: MetadataStore = request.app.state.store
+        if duck.get_account_features_row(account_id) is None:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        rec = store.add_note(account_id, body=body.body.strip(), author=body.author.strip())
+        return NoteItem(**rec)
+
+    @app.get("/api/network/subgraph", response_model=NetworkSubgraphResponse)
+    def network_subgraph(
+        request: Request,
+        seed: str = Query(..., min_length=5, max_length=200),
+        hops: int = Query(default=2, ge=1, le=2),
+        max_nodes: int = Query(default=120, ge=2, le=250),
+        max_edges: int = Query(default=250, ge=1, le=400),
+        run_id: str | None = Query(default=None),
+    ) -> NetworkSubgraphResponse:
+        seeds = [x.strip() for x in seed.split(",") if x.strip()]
+        if not seeds or len(seeds) > 5:
+            raise HTTPException(status_code=422, detail="Provide 1 to 5 comma-separated seeds.")
+        for aid in seeds:
+            if not aid.startswith("ACCT_") or not aid.replace("_", "").isalnum():
+                raise HTTPException(status_code=422, detail=f"Invalid seed account ID: {aid}")
+        s: Settings = request.app.state.settings
+        store: MetadataStore = request.app.state.store
+        duck: DuckDataService = request.app.state.duck
+        _run, snap = _resolve_run(store, s, run_id)
+        sub = duck.query_bipartite_subgraph(
+            seed_accounts=seeds,
+            hops=hops,
+            max_nodes=max_nodes,
+            max_edges=max_edges,
+            snapshot_path=snap,
+        )
+        return NetworkSubgraphResponse(
+            seeds=seeds,
+            hops=hops,
+            max_nodes=max_nodes,
+            max_edges=max_edges,
+            truncated=bool(sub["truncated"]),
+            nodes=[NetworkNode(**n) for n in sub["nodes"]],
+            edges=[NetworkEdge(**e) for e in sub["edges"]],
+            disclaimer=(
+                "Bounded bipartite subgraph (ACCOUNT <-> COUNTERPARTY). "
+                "CP_* nodes are external/pseudo counterparties, never bank accounts."
+            ),
+        )
+
+    @app.get("/api/reports/{account_id}", response_model=InvestigationReportResponse)
+    def get_report(
+        account_id: str,
+        request: Request,
+        run_id: str | None = Query(default=None),
+    ) -> InvestigationReportResponse:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        s: Settings = request.app.state.settings
+        duck: DuckDataService = request.app.state.duck
+        dossier = _build_dossier(account_id, request, run_id=run_id, confirm_audit_mode=False)
+        txns, _ = duck.query_account_transactions(account_id, limit=20, offset=0, sort_dir="desc")
+        return InvestigationReportResponse(
+            generated_at=utc_now_iso(),
+            account_id=dossier.account_id,
+            dataset_id=s.dataset_id,
+            run_id=dossier.run_id,
+            model_id=dossier.model_id,
+            model_version=dossier.model_version,
+            feature_version=dossier.feature_version,
+            dataset_fingerprint=dossier.dataset_fingerprint,
+            model_score=dossier.model_score,
+            score_display_label=dossier.score_display_label,
+            prediction_source=dossier.prediction_source,
+            split_role=dossier.split_role,
+            case=dossier.case,
+            summary=dossier.summary,
+            feature_comparisons=dossier.feature_comparisons,
+            evidence=dossier.evidence,
+            top_counterparties=dossier.top_counterparties,
+            recent_transactions=[TransactionItem(**t) for t in txns],
+            notes=dossier.notes,
+            limitations=dossier.limitations,
+        )
+
+    @app.get("/api/reports/{account_id}/export")
+    def export_report(
+        account_id: str,
+        request: Request,
+        format: Literal["md", "json", "csv"] = Query(default="md"),
+        run_id: str | None = Query(default=None),
+    ) -> Response:
+        rep = get_report(account_id, request, run_id=run_id).model_dump()
+        safe_id = "".join(ch for ch in account_id if ch.isalnum() or ch == "_")
+        if format == "json":
+            return Response(
+                content=JSONResponse(content=rep).body,
+                media_type="application/json",
+                headers={"Content-Disposition": f'attachment; filename="{safe_id}_report.json"'},
+            )
+        if format == "csv":
+            return Response(
+                content=render_report_csv(rep),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{safe_id}_report.csv"'},
+            )
+        return Response(
+            content=render_report_markdown(rep),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_id}_report.md"'},
         )
 
     return app

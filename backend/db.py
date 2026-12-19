@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS detection_runs (
     started_at        TEXT NOT NULL,
     completed_at      TEXT
 );
+
+CREATE TABLE IF NOT EXISTS account_cases (
+    account_id  TEXT PRIMARY KEY,
+    status      TEXT NOT NULL DEFAULT 'open',
+    analyst_tag TEXT,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS case_notes (
+    note_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    author     TEXT NOT NULL DEFAULT 'investigator',
+    body       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_case_notes_account ON case_notes(account_id, created_at DESC);
 """
 
 
@@ -316,3 +332,84 @@ class MetadataStore:
                 "ORDER BY started_at DESC LIMIT 1"
             ).fetchone()
         return dict(row) if row else None
+
+    def get_latest_completed_run(self) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM detection_runs WHERE status = 'completed' "
+                "ORDER BY completed_at DESC, started_at DESC LIMIT 1"
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_case(self, account_id: str) -> dict:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT account_id, status, analyst_tag, updated_at "
+                "FROM account_cases WHERE account_id = ?",
+                (account_id,),
+            ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "account_id": account_id,
+            "status": "open",
+            "analyst_tag": None,
+            "updated_at": None,
+        }
+
+    def list_cases_map(self) -> dict[str, dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT account_id, status, analyst_tag, updated_at FROM account_cases"
+            ).fetchall()
+        return {str(r["account_id"]): dict(r) for r in rows}
+
+    def upsert_case(
+        self, account_id: str, status: str, analyst_tag: str | None = None
+    ) -> dict:
+        ts = utc_now_iso()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO account_cases (account_id, status, analyst_tag, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(account_id) DO UPDATE SET
+                    status=excluded.status,
+                    analyst_tag=excluded.analyst_tag,
+                    updated_at=excluded.updated_at
+                """,
+                (account_id, status, analyst_tag, ts),
+            )
+        return {
+            "account_id": account_id,
+            "status": status,
+            "analyst_tag": analyst_tag,
+            "updated_at": ts,
+        }
+
+    def list_notes(self, account_id: str, limit: int = 100) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT note_id, account_id, author, body, created_at "
+                "FROM case_notes WHERE account_id = ? "
+                "ORDER BY created_at DESC, note_id DESC LIMIT ?",
+                (account_id, int(limit)),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def add_note(self, account_id: str, body: str, author: str = "investigator") -> dict:
+        ts = utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO case_notes (account_id, author, body, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (account_id, author, body, ts),
+            )
+            note_id = int(cur.lastrowid)
+        return {
+            "note_id": note_id,
+            "account_id": account_id,
+            "author": author,
+            "body": body,
+            "created_at": ts,
+        }

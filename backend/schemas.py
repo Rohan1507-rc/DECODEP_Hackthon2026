@@ -1,10 +1,13 @@
-"""Pydantic v2 request and response contracts for Stage 2–3 endpoints."""
+"""Pydantic v2 request and response contracts for the MULEGUARD AI API."""
 
 from __future__ import annotations
 
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+CaseStatus = Literal["open", "under_review", "escalated", "cleared"]
+PredictionSource = Literal["cv_oof", "frozen_baseline_v1"]
 
 
 class ErrorResponse(BaseModel):
@@ -62,6 +65,13 @@ class DatasetMetadataResponse(BaseModel):
     validation_status: str
     processing_status: str
     updated_at: str
+
+
+class DatasetValidationResponse(BaseModel):
+    dataset_id: str
+    validation_status: Literal["verified", "warning", "failed"]
+    checks: dict[str, int]
+    checked_at: str
 
 
 class ModelSummary(BaseModel):
@@ -130,7 +140,7 @@ class PredictionItem(BaseModel):
     model_version: str
     dataset_fingerprint: str
     feature_version: str
-    prediction_source: Literal["cv_oof", "frozen_baseline_v1"]
+    prediction_source: PredictionSource
     prediction_timestamp: str
     model_score: float
     score_display_label: str
@@ -166,3 +176,240 @@ class AuditReferenceResponse(BaseModel):
     limit: int
     offset: int
     items: list[AuditReferenceItem]
+
+
+class ScoreBin(BaseModel):
+    bucket: str
+    low: float
+    high: float
+    count: int
+
+
+class ActivityBucket(BaseModel):
+    tier: str
+    accounts: int
+
+
+class YearlyVolume(BaseModel):
+    year: str
+    tx_count: int
+
+
+class OverviewResponse(BaseModel):
+    dataset: DatasetMetadataResponse
+    models_available: int
+    latest_run: RunRecord | None
+    recent_runs: list[RunRecord]
+    score_histogram_frozen: list[ScoreBin]
+    score_histogram_oof: list[ScoreBin]
+    activity_buckets: list[ActivityBucket]
+    yearly_tx_volume: list[YearlyVolume]
+    score_display_label: str
+    disclaimer: str
+
+
+class AccountListItem(BaseModel):
+    account_id: str
+    model_score: float | None
+    score_display_label: str
+    prediction_source: PredictionSource | None
+    split_role: Literal["TRAINING / EVALUATION REFERENCE", "UNLABELLED TEST ACCOUNT"]
+    rank: int | None
+    has_tx: bool
+    tx_cnt: int
+    distinct_cp_cnt: int
+    gross_credit_inr: float
+    gross_debit_inr: float
+    reversal_cnt: int
+    shared_cp_cnt: int
+    two_hop_peer_acct_cnt: int
+    case_status: CaseStatus
+    audit_is_mule: int | None = None
+    audit_warning: str | None = None
+
+
+class AccountListResponse(BaseModel):
+    run_id: str | None
+    model_id: str | None
+    prediction_source_filter: str
+    score_display_label: str
+    total: int
+    limit: int
+    offset: int
+    items: list[AccountListItem]
+
+
+class FeatureEvidenceItem(BaseModel):
+    feature: str
+    label: str
+    group: str
+    value: float | str | None
+    population_median: float | None = None
+    population_p90: float | None = None
+    unit: str = ""
+    fact_type: Literal["measured"] = "measured"
+
+
+class EvidenceStatement(BaseModel):
+    title: str
+    detail: str
+    fact_type: Literal["measured", "interpretation"]
+    severity: Literal["high", "elevated", "info"]
+
+
+class MonthlyActivityPoint(BaseModel):
+    month: str
+    tx_count: int
+    gross_credit_inr: float
+    gross_debit_inr: float
+    reversal_count: int
+
+
+class CounterpartySummaryItem(BaseModel):
+    counterparty_id: str
+    txn_count: int
+    credit_count: int
+    debit_count: int
+    gross_credit_inr: float
+    gross_debit_inr: float
+    reversal_count: int
+    shared_account_count: int
+    direction: Literal["credit", "debit", "bidirectional"]
+
+
+class CaseRecord(BaseModel):
+    account_id: str
+    status: CaseStatus
+    analyst_tag: str | None = None
+    updated_at: str | None = None
+
+
+class CaseStatusUpdate(BaseModel):
+    status: CaseStatus
+    analyst_tag: str | None = Field(default=None, max_length=64)
+
+
+class NoteItem(BaseModel):
+    note_id: int
+    account_id: str
+    author: str
+    body: str
+    created_at: str
+
+
+class CreateNoteRequest(BaseModel):
+    body: str = Field(..., min_length=1, max_length=4000)
+    author: str = Field(default="investigator", min_length=1, max_length=64)
+
+
+class AccountDossierResponse(BaseModel):
+    account_id: str
+    customer_id: str | None
+    currency: str
+    run_id: str | None
+    model_id: str | None
+    model_version: str | None
+    feature_version: str | None
+    dataset_fingerprint: str | None
+    model_score: float | None
+    score_display_label: str
+    prediction_source: PredictionSource | None
+    prediction_timestamp: str | None
+    split_role: Literal["TRAINING / EVALUATION REFERENCE", "UNLABELLED TEST ACCOUNT"]
+    has_tx: bool
+    summary: dict[str, float | int | str | None]
+    customer_context: dict[str, float | int | str | None]
+    feature_comparisons: list[FeatureEvidenceItem]
+    evidence: list[EvidenceStatement]
+    monthly_activity: list[MonthlyActivityPoint]
+    top_counterparties: list[CounterpartySummaryItem]
+    case: CaseRecord
+    notes: list[NoteItem]
+    limitations: list[str]
+    audit_is_mule: int | None = None
+    audit_warning: str | None = None
+
+
+class TransactionItem(BaseModel):
+    transaction_id: str
+    transaction_timestamp: str
+    txn_type: str
+    amount: float
+    signed_amount: float
+    is_reversal: bool
+    currency: str
+    channel: str
+    mcc_code: int
+    counterparty_id: str
+
+
+class TransactionListResponse(BaseModel):
+    account_id: str
+    currency: str
+    total: int
+    limit: int
+    offset: int
+    items: list[TransactionItem]
+
+
+class NetworkNode(BaseModel):
+    id: str
+    node_type: Literal["account", "counterparty"]
+    is_seed: bool
+    label: str
+    degree_in_view: int
+    model_score: float | None = None
+    prediction_source: PredictionSource | None = None
+
+
+class NetworkEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    account_id: str
+    counterparty_id: str
+    txn_count: int
+    credit_count: int
+    debit_count: int
+    gross_credit_inr: float
+    gross_debit_inr: float
+    net_signed_inr: float
+    reversal_count: int
+    direction: Literal["credit", "debit", "bidirectional"]
+    currency: str
+    first_ts: str | None
+    last_ts: str | None
+
+
+class NetworkSubgraphResponse(BaseModel):
+    seeds: list[str]
+    hops: int
+    max_nodes: int
+    max_edges: int
+    truncated: bool
+    nodes: list[NetworkNode]
+    edges: list[NetworkEdge]
+    disclaimer: str
+
+
+class InvestigationReportResponse(BaseModel):
+    generated_at: str
+    account_id: str
+    dataset_id: str
+    run_id: str | None
+    model_id: str | None
+    model_version: str | None
+    feature_version: str | None
+    dataset_fingerprint: str | None
+    model_score: float | None
+    score_display_label: str
+    prediction_source: PredictionSource | None
+    split_role: str
+    case: CaseRecord
+    summary: dict[str, float | int | str | None]
+    feature_comparisons: list[FeatureEvidenceItem]
+    evidence: list[EvidenceStatement]
+    top_counterparties: list[CounterpartySummaryItem]
+    recent_transactions: list[TransactionItem]
+    notes: list[NoteItem]
+    limitations: list[str]
