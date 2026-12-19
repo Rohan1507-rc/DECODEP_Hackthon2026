@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Play, RefreshCw } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { ModelSummary, RunRecord } from "../api/types";
+import { EvaluationCurvesPanel } from "../components/EvaluationCurvesPanel";
 import { Card, EmptyState, ErrorBlock, LoadingBlock, SourceBadge } from "../components/ui";
 import { fmtDate, fmtInt } from "../utils/format";
 
@@ -93,7 +94,7 @@ export function DetectionPage({
     <div className="space-y-6">
       {error && <ErrorBlock message={error} onRetry={loadAll} />}
       {notice && (
-        <div className="rounded-md border border-[#C6E6D0] bg-[#F0FDF4] px-4 py-2.5 text-xs font-medium text-[#166534]">
+        <div className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-xs font-medium text-[#0D7A5F]">
           {notice}
         </div>
       )}
@@ -102,17 +103,17 @@ export function DetectionPage({
       <Card className="p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex-1 space-y-1.5">
-            <h2 className="text-sm font-semibold text-[#181A1F]">
+            <h2 className="text-sm font-semibold text-[#171923]">
               Start Inference-Only Detection Run
             </h2>
-            <p className="text-xs text-[#555B66]">
+            <p className="text-xs text-[#697386]">
               Loads a frozen offline baseline artifact. Training accounts receive strictly{" "}
               <span className="mono font-medium">cv_oof</span> scores; unlabelled test accounts
               receive <span className="mono font-medium">frozen_baseline_v1</span> scores.
               Dashboard runs never retrain models.
             </p>
             <div className="pt-2">
-              <label htmlFor="model-select" className="block text-[11px] font-medium uppercase tracking-wide text-[#555B66]">
+              <label htmlFor="model-select" className="block text-[11px] font-medium uppercase tracking-wide text-[#697386]">
                 Approved Model
               </label>
               <select
@@ -120,7 +121,7 @@ export function DetectionPage({
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
                 disabled={Boolean(activeRun) || starting}
-                className="mt-1 w-full max-w-md rounded-md border border-[#D6D3CC] bg-white px-3 py-2 text-sm text-[#181A1F] focus:border-[#1D4E89] focus:outline-none"
+                className="mt-1 w-full max-w-md rounded-md border border-[#D5DBE4] bg-white px-3 py-2 text-sm text-[#171923] focus:border-[#315EFB] focus:outline-none"
               >
                 {models.map((m) => (
                   <option key={m.model_id} value={m.model_id}>
@@ -134,7 +135,7 @@ export function DetectionPage({
             <button
               type="button"
               onClick={loadAll}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D3CC] bg-white px-3 py-2 text-xs font-medium text-[#555B66] hover:bg-[#F7F6F3]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#D5DBE4] bg-white px-3 py-2 text-xs font-medium text-[#697386] hover:bg-[#F8F9FB]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
@@ -143,7 +144,7 @@ export function DetectionPage({
               type="button"
               onClick={handleStartRun}
               disabled={!selectedModel || Boolean(activeRun) || starting}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#1D4E89] px-4 py-2 text-xs font-medium text-white hover:bg-[#163C6B] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#315EFB] px-4 py-2 text-xs font-medium text-white hover:bg-[#2448D8] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
               {activeRun ? "Run in Progress…" : starting ? "Starting…" : "Start Detection Run"}
@@ -152,8 +153,8 @@ export function DetectionPage({
         </div>
 
         {activeRun && (
-          <div className="mt-4 rounded border border-[#C9D9EC] bg-[#EEF3F9] p-3">
-            <div className="flex items-center justify-between text-xs text-[#1D4E89]">
+          <div className="mt-4 rounded border border-[#C7D2FE] bg-[#EEF2FF] p-3">
+            <div className="flex items-center justify-between text-xs text-[#315EFB]">
               <span className="mono font-medium">
                 {activeRun.run_id} · {activeRun.status.toUpperCase()}
               </span>
@@ -161,7 +162,7 @@ export function DetectionPage({
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white">
               <div
-                className="h-full bg-[#1D4E89] transition-all"
+                className="h-full bg-[#315EFB] transition-all"
                 style={{ width: `${activeRun.progress_pct}%` }}
               />
             </div>
@@ -171,15 +172,15 @@ export function DetectionPage({
 
       {/* Registered Models */}
       <Card className="overflow-hidden">
-        <div className="border-b border-[#E5E3DE] px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-[#181A1F]">Registered Baseline Models</h2>
-          <p className="text-xs text-[#767D89]">
+        <div className="border-b border-[#E8EBF0] px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-[#171923]">Registered Baseline Models</h2>
+          <p className="text-xs text-[#8792A2]">
             CV metrics below evaluate cohort ranking quality only — never individual account scores.
           </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E5E3DE] bg-[#FAF9F7] text-[11px] uppercase tracking-wide text-[#555B66]">
+            <thead className="border-b border-[#E8EBF0] bg-[#F8F9FB] text-[11px] uppercase tracking-wide text-[#697386]">
               <tr>
                 <th className="px-4 py-2.5">Model ID</th>
                 <th className="px-4 py-2.5">Version</th>
@@ -190,34 +191,34 @@ export function DetectionPage({
                 <th className="px-4 py-2.5">Artifact</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ECEAE4]">
+            <tbody className="divide-y divide-[#E8EBF0]">
               {models.map((m) => (
-                <tr key={m.model_id} className="hover:bg-[#FAF9F7]">
+                <tr key={m.model_id} className="hover:bg-[#F8F9FB]">
                   <td className="px-4 py-3">
-                    <p className="mono font-medium text-[#181A1F]">{m.model_id}</p>
-                    <p className="text-[11px] text-[#767D89]">{m.display_name}</p>
+                    <p className="mono font-medium text-[#171923]">{m.model_id}</p>
+                    <p className="text-[11px] text-[#8792A2]">{m.display_name}</p>
                   </td>
-                  <td className="mono px-4 py-3 text-[#555B66]">v{m.model_version}</td>
-                  <td className="px-4 py-3 text-[#555B66]">
+                  <td className="mono px-4 py-3 text-[#697386]">v{m.model_version}</td>
+                  <td className="px-4 py-3 text-[#697386]">
                     <span className="mono">{m.n_total_features}</span> ({m.feature_version})
                   </td>
-                  <td className="mono px-4 py-3 text-[#181A1F]">
+                  <td className="mono px-4 py-3 text-[#171923]">
                     {m.cv_roc_auc_mean !== null
                       ? `${m.cv_roc_auc_mean.toFixed(4)} ± ${(m.cv_roc_auc_std ?? 0).toFixed(4)}`
                       : "—"}
                   </td>
-                  <td className="mono px-4 py-3 text-[#181A1F]">
+                  <td className="mono px-4 py-3 text-[#171923]">
                     {m.cv_pr_auc_mean !== null
                       ? `${m.cv_pr_auc_mean.toFixed(4)} ± ${(m.cv_pr_auc_std ?? 0).toFixed(4)}`
                       : "—"}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded border border-[#F1D8A6] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[#92400E]">
+                    <span className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[#B45309]">
                       {m.calibration_status}
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded border border-[#C6E6D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-medium text-[#166534]">
+                    <span className="rounded border border-[#A7F3D0] bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-medium text-[#0D7A5F]">
                       {m.artifact_present ? "Ready" : "Missing"}
                     </span>
                   </td>
@@ -230,8 +231,8 @@ export function DetectionPage({
 
       {/* Run History */}
       <Card className="overflow-hidden">
-        <div className="border-b border-[#E5E3DE] px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-[#181A1F]">Detection Run History</h2>
+        <div className="border-b border-[#E8EBF0] px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-[#171923]">Detection Run History</h2>
         </div>
         {runs.length === 0 ? (
           <div className="p-6">
@@ -243,7 +244,7 @@ export function DetectionPage({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E5E3DE] bg-[#FAF9F7] text-[11px] uppercase tracking-wide text-[#555B66]">
+              <thead className="border-b border-[#E8EBF0] bg-[#F8F9FB] text-[11px] uppercase tracking-wide text-[#697386]">
                 <tr>
                   <th className="px-4 py-2.5">Run ID</th>
                   <th className="px-4 py-2.5">Model / Version</th>
@@ -254,25 +255,25 @@ export function DetectionPage({
                   <th className="px-4 py-2.5">Completed</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECEAE4]">
+              <tbody className="divide-y divide-[#E8EBF0]">
                 {runs.map((r) => (
-                  <tr key={r.run_id} className="hover:bg-[#FAF9F7]">
-                    <td className="mono px-4 py-3 font-medium text-[#181A1F]">{r.run_id}</td>
+                  <tr key={r.run_id} className="hover:bg-[#F8F9FB]">
+                    <td className="mono px-4 py-3 font-medium text-[#171923]">{r.run_id}</td>
                     <td className="px-4 py-3">
-                      <p className="mono text-[#181A1F]">{r.model_id}</p>
-                      <p className="text-[11px] text-[#767D89]">
+                      <p className="mono text-[#171923]">{r.model_id}</p>
+                      <p className="text-[11px] text-[#8792A2]">
                         v{r.model_version} · {r.feature_version}
                       </p>
                     </td>
-                    <td className="mono px-4 py-3 text-[#555B66]">{r.dataset_sha256 || "—"}</td>
+                    <td className="mono px-4 py-3 text-[#697386]">{r.dataset_sha256 || "—"}</td>
                     <td className="px-4 py-3">
                       <span
                         className={`rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase ${
                           r.status === "completed"
-                            ? "border-[#C6E6D0] bg-[#F0FDF4] text-[#166534]"
+                            ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#0D7A5F]"
                             : r.status === "failed"
-                              ? "border-[#E9C4C4] bg-[#FDF2F2] text-[#9B2C2C]"
-                              : "border-[#C9D9EC] bg-[#EEF3F9] text-[#1D4E89]"
+                              ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
+                              : "border-[#C7D2FE] bg-[#EEF2FF] text-[#315EFB]"
                         }`}
                       >
                         {r.status}
@@ -281,19 +282,19 @@ export function DetectionPage({
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <SourceBadge source="cv_oof" />
-                        <span className="mono text-[11px] text-[#555B66]">
+                        <span className="mono text-[11px] text-[#697386]">
                           {fmtInt(r.train_oof_count)}
                         </span>
                         <SourceBadge source="frozen_baseline_v1" />
-                        <span className="mono text-[11px] text-[#555B66]">
+                        <span className="mono text-[11px] text-[#697386]">
                           {fmtInt(r.test_scored_count)}
                         </span>
                       </div>
                     </td>
-                    <td className="mono px-4 py-3 text-right text-[#181A1F]">
+                    <td className="mono px-4 py-3 text-right text-[#171923]">
                       {fmtInt(r.total_accounts)}
                     </td>
-                    <td className="mono px-4 py-3 text-[#555B66]">{fmtDate(r.completed_at)}</td>
+                    <td className="mono px-4 py-3 text-[#697386]">{fmtDate(r.completed_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -301,6 +302,19 @@ export function DetectionPage({
           </div>
         )}
       </Card>
+
+      <div className="space-y-2.5">
+        <div>
+          <h2 className="text-sm font-semibold tracking-[-0.015em] text-[#171923]">
+            Model Evaluation Curves (Exact cv_oof Training Reference)
+          </h2>
+          <p className="text-xs text-[#697386]">
+            True ROC & Precision-Recall curves computed directly from out-of-fold validation
+            predictions — never reconstructed from aggregate metrics.
+          </p>
+        </div>
+        <EvaluationCurvesPanel />
+      </div>
     </div>
   );
 }

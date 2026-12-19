@@ -6,6 +6,9 @@ import type {
   NetworkCompareResponse,
   NetworkDossierResponse,
 } from "../api/intelligenceTypes";
+import { ClusterBubbleChart } from "../components/ClusterBubbleChart";
+import { ClusterMiniGraph } from "../components/ClusterMiniGraph";
+import { GlossaryTip } from "../components/GlossaryTip";
 import { Card, ErrorBanner, LoadingState, NoticeBanner } from "../components/intelUi";
 import { fmtInt } from "../utils/format";
 
@@ -100,19 +103,24 @@ export function CoordinatedNetworksPage({
   return (
     <div className="space-y-6">
       <NoticeBanner>
-        Candidate clusters represent unsupervised shared-counterparty structure for analyst review
-        only — <strong>not</strong> confirmed criminal networks. <code>cv_oof</code> and{" "}
-        <code>frozen_baseline_v1</code> member scores are kept strictly separate.
+        Candidate clusters <GlossaryTip id="connected-component" /> represent unsupervised
+        shared-counterparty structure for analyst review only — <strong>not</strong> confirmed
+        criminal networks. <code>cv_oof</code> and <code>frozen_baseline_v1</code> member scores{" "}
+        <GlossaryTip id="cv-oof" /> are kept strictly separate.
       </NoticeBanner>
 
       {error && <ErrorBanner message={error} />}
+
+      {!loading && items.length > 0 && (
+        <ClusterBubbleChart clusters={items} onSelectCluster={openDossier} />
+      )}
 
       <Card
         title="Candidate Shared-Counterparty Networks"
         subtitle={`${fmtInt(total)} multi-account component(s) at min_shared_cp ≥ ${minSharedCp}`}
       >
         <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
-          <div className="inline-flex rounded border border-[#E5E3DE] bg-[#F7F6F3] p-0.5">
+          <div className="inline-flex rounded border border-[#E8EBF0] bg-[#F8F9FB] p-0.5">
             {([3, 2] as const).map((tier) => (
               <button
                 key={tier}
@@ -126,8 +134,8 @@ export function CoordinatedNetworksPage({
                 }}
                 className={`rounded px-3 py-1 font-medium ${
                   minSharedCp === tier
-                    ? "bg-white text-[#1D4E89] shadow-sm"
-                    : "text-[#555B66] hover:text-[#181A1F]"
+                    ? "bg-white text-[#315EFB] shadow-sm"
+                    : "text-[#697386] hover:text-[#171923]"
                 }`}
               >
                 ≥{tier} Shared CP {tier === 3 ? "(High-Precision)" : "(Exploratory)"}
@@ -143,14 +151,14 @@ export function CoordinatedNetworksPage({
               setOffset(0);
             }}
             placeholder="Search COMP_00001…"
-            className="rounded border border-[#E5E3DE] bg-white px-2.5 py-1.5 text-xs focus:border-[#1D4E89] focus:outline-none"
+            className="rounded border border-[#E8EBF0] bg-white px-2.5 py-1.5 text-xs focus:border-[#315EFB] focus:outline-none"
           />
 
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
             aria-label="Sort candidate networks"
-            className="rounded border border-[#E5E3DE] bg-white px-2.5 py-1.5 text-xs"
+            className="rounded border border-[#E8EBF0] bg-white px-2.5 py-1.5 text-xs"
           >
             <option value="cluster_priority_score">Sort: Priority Score</option>
             <option value="raw_topology_score">Sort: Raw Topology</option>
@@ -163,7 +171,7 @@ export function CoordinatedNetworksPage({
             type="button"
             disabled={selectedForCompare.length < 2}
             onClick={runCompare}
-            className="ml-auto rounded border border-[#1D4E89] bg-[#EEF3F9] px-3 py-1.5 font-medium text-[#1D4E89] disabled:opacity-40"
+            className="ml-auto rounded border border-[#315EFB] bg-[#EEF2FF] px-3 py-1.5 font-medium text-[#315EFB] disabled:opacity-40"
           >
             Compare Selected ({selectedForCompare.length}/5)
           </button>
@@ -172,14 +180,14 @@ export function CoordinatedNetworksPage({
         {loading ? (
           <LoadingState label="Loading candidate networks…" />
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-[#767D89]">
+          <p className="py-8 text-center text-sm text-[#8792A2]">
             No candidate networks match your filters.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E5E3DE] text-[#555B66]">
+                <tr className="border-b border-[#E8EBF0] text-[#697386]">
                   <th className="py-2 pr-2">Compare</th>
                   <th className="py-2 pr-3">Component</th>
                   <th className="py-2 pr-3 text-right">Accts</th>
@@ -192,9 +200,9 @@ export function CoordinatedNetworksPage({
                   <th className="py-2">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EFECE6]">
+              <tbody className="divide-y divide-[#E8EBF0]">
                 {items.map((row) => (
-                  <tr key={row.component_id} className="hover:bg-[#FAF9F6]">
+                  <tr key={row.component_id} className="hover:bg-[#F8F9FB]">
                     <td className="py-2 pr-2">
                       <input
                         type="checkbox"
@@ -203,12 +211,12 @@ export function CoordinatedNetworksPage({
                         onChange={() => toggleCompare(row.component_id)}
                       />
                     </td>
-                    <td className="mono py-2 pr-3 font-medium text-[#181A1F]">
+                    <td className="mono py-2 pr-3 font-medium text-[#171923]">
                       {row.component_id}
                     </td>
                     <td className="mono py-2 pr-3 text-right">{row.account_count}</td>
                     <td className="mono py-2 pr-3 text-right">{row.counterparty_count}</td>
-                    <td className="mono py-2 pr-3 text-right font-semibold text-[#1D4E89]">
+                    <td className="mono py-2 pr-3 text-right font-semibold text-[#315EFB]">
                       {row.cluster_priority_score.toFixed(4)}
                     </td>
                     <td className="mono py-2 pr-3 text-right">
@@ -231,7 +239,7 @@ export function CoordinatedNetworksPage({
                       <button
                         type="button"
                         onClick={() => openDossier(row.component_id)}
-                        className="rounded border border-[#E5E3DE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D4E89] hover:bg-[#EEF3F9]"
+                        className="rounded border border-[#E8EBF0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#315EFB] hover:bg-[#EEF2FF]"
                       >
                         Dossier
                       </button>
@@ -243,7 +251,7 @@ export function CoordinatedNetworksPage({
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between text-xs text-[#555B66]">
+        <div className="mt-4 flex items-center justify-between text-xs text-[#697386]">
           <span>
             Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + limit, total)} of {total}
           </span>
@@ -252,7 +260,7 @@ export function CoordinatedNetworksPage({
               type="button"
               disabled={offset === 0}
               onClick={() => setOffset((o) => Math.max(0, o - limit))}
-              className="rounded border border-[#E5E3DE] px-2.5 py-1 disabled:opacity-40"
+              className="rounded border border-[#E8EBF0] px-2.5 py-1 disabled:opacity-40"
             >
               Previous
             </button>
@@ -260,7 +268,7 @@ export function CoordinatedNetworksPage({
               type="button"
               disabled={offset + limit >= total}
               onClick={() => setOffset((o) => o + limit)}
-              className="rounded border border-[#E5E3DE] px-2.5 py-1 disabled:opacity-40"
+              className="rounded border border-[#E8EBF0] px-2.5 py-1 disabled:opacity-40"
             >
               Next
             </button>
@@ -281,7 +289,7 @@ export function CoordinatedNetworksPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E5E3DE] text-[#555B66]">
+                <tr className="border-b border-[#E8EBF0] text-[#697386]">
                   <th className="py-2 pr-3">Metric</th>
                   {comparison.clusters.map((c) => (
                     <th key={c.component_id} className="mono py-2 pr-3">
@@ -290,7 +298,7 @@ export function CoordinatedNetworksPage({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EFECE6]">
+              <tbody className="divide-y divide-[#E8EBF0]">
                 {[
                   ["Accounts", (c: ClusterRiskRow) => String(c.account_count)],
                   ["Shared Counterparties", (c: ClusterRiskRow) => String(c.counterparty_count)],
@@ -316,7 +324,7 @@ export function CoordinatedNetworksPage({
                   ],
                 ].map(([label, fn]) => (
                   <tr key={label as string}>
-                    <td className="py-1.5 pr-3 font-medium text-[#555B66]">{label as string}</td>
+                    <td className="py-1.5 pr-3 font-medium text-[#697386]">{label as string}</td>
                     {comparison.clusters.map((c) => (
                       <td key={c.component_id} className="mono py-1.5 pr-3">
                         {(fn as (x: ClusterRiskRow) => string)(c)}
@@ -336,30 +344,47 @@ export function CoordinatedNetworksPage({
           title={`Network Dossier · ${dossier.component_id}`}
           subtitle={`min_shared_cp ≥ ${dossier.min_shared_cp} · ${dossier.cluster.account_count} accounts · ${dossier.cluster.counterparty_count} shared counterparties`}
         >
-          <div className="mb-4 flex flex-wrap gap-2 text-xs">
-            {(["md", "json", "csv"] as const).map((fmt) => (
-              <a
-                key={fmt}
-                href={intelligenceApi.networkExportUrl(
-                  dossier.component_id,
-                  dossier.min_shared_cp as 2 | 3,
-                  fmt,
-                )}
-                className="rounded border border-[#E5E3DE] bg-[#F7F6F3] px-3 py-1.5 font-medium text-[#1D4E89] hover:bg-[#EEF3F9]"
-              >
-                Export {fmt.toUpperCase()}
-              </a>
-            ))}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap gap-2">
+              {(["md", "json", "csv"] as const).map((fmt) => (
+                <a
+                  key={fmt}
+                  href={intelligenceApi.networkExportUrl(
+                    dossier.component_id,
+                    dossier.min_shared_cp as 2 | 3,
+                    fmt,
+                  )}
+                  className="rounded border border-[#E8EBF0] bg-[#F8F9FB] px-3 py-1.5 font-medium text-[#315EFB] hover:bg-[#EEF2FF]"
+                >
+                  Export {fmt.toUpperCase()}
+                </a>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px] text-[#697386]">
+              <span>Shared CP: <strong>{dossier.cluster.shared_cp_strength.toFixed(2)}</strong></span>
+              <span>24h Sync: <strong>{(dossier.cluster.temporal_sync * 100).toFixed(1)}%</strong></span>
+              <span>Same Branch: <strong>{(dossier.cluster.branch_concentration * 100).toFixed(1)}%</strong></span>
+              <span>Shrinkage: <strong>{dossier.cluster.size_shrinkage.toFixed(2)}</strong></span>
+            </div>
+          </div>
+
+          <div className="mb-5">
+            <ClusterMiniGraph
+              members={dossier.members}
+              edges={dossier.edges}
+              sharedCounterparties={dossier.shared_counterparties}
+              onSelectAccount={onInspectAccount}
+            />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#555B66]">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#697386]">
                 Connected Accounts ({dossier.members.length})
               </h3>
-              <div className="max-h-64 overflow-y-auto rounded border border-[#E5E3DE]">
+              <div className="max-h-64 overflow-y-auto rounded border border-[#E8EBF0]">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-[#F7F6F3] text-[#555B66]">
+                  <thead className="sticky top-0 bg-[#F8F9FB] text-[#697386]">
                     <tr>
                       <th className="px-2 py-1.5">Account</th>
                       <th className="px-2 py-1.5">Source</th>
@@ -367,19 +392,19 @@ export function CoordinatedNetworksPage({
                       <th className="px-2 py-1.5 text-right">Txns</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EFECE6]">
+                  <tbody className="divide-y divide-[#E8EBF0]">
                     {dossier.members.map((m) => (
                       <tr key={m.account_id}>
                         <td className="px-2 py-1.5">
                           <button
                             type="button"
                             onClick={() => onInspectAccount(m.account_id)}
-                            className="mono font-medium text-[#1D4E89] hover:underline"
+                            className="mono font-medium text-[#315EFB] hover:underline"
                           >
                             {m.account_id}
                           </button>
                         </td>
-                        <td className="mono px-2 py-1.5 text-[11px] text-[#555B66]">
+                        <td className="mono px-2 py-1.5 text-[11px] text-[#697386]">
                           {m.prediction_source ?? "—"}
                         </td>
                         <td className="mono px-2 py-1.5 text-right">
@@ -396,23 +421,23 @@ export function CoordinatedNetworksPage({
             </div>
 
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#555B66]">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#697386]">
                 Evidence Summary (explain_v2)
               </h3>
               <div className="space-y-2">
                 {dossier.evidence.items.map((ev) => (
                   <div
                     key={ev.evidence_id}
-                    className="rounded border border-[#E5E3DE] bg-[#FAF9F6] p-2.5 text-xs"
+                    className="rounded border border-[#E8EBF0] bg-[#F8F9FB] p-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#181A1F]">{ev.title}</span>
-                      <span className="rounded bg-[#EEF3F9] px-1.5 py-0.5 text-[10px] font-medium text-[#1D4E89]">
+                      <span className="font-semibold text-[#171923]">{ev.title}</span>
+                      <span className="rounded bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-medium text-[#315EFB]">
                         {ev.evidence_type}
                       </span>
                     </div>
-                    <p className="mt-1 text-[#555B66]">{ev.description}</p>
-                    <p className="mono mt-1 text-[10px] text-[#767D89]">{ev.evidence_id}</p>
+                    <p className="mt-1 text-[#697386]">{ev.description}</p>
+                    <p className="mono mt-1 text-[10px] text-[#8792A2]">{ev.evidence_id}</p>
                   </div>
                 ))}
               </div>
@@ -421,14 +446,14 @@ export function CoordinatedNetworksPage({
 
           {dossier.shared_counterparties.length > 0 && (
             <div className="mt-4">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#555B66]">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#697386]">
                 Shared Counterparties (CP_* distinct from ACCT_*)
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {dossier.shared_counterparties.slice(0, 30).map((cp) => (
                   <span
                     key={cp}
-                    className="mono rounded border border-[#E5E3DE] bg-white px-2 py-0.5 text-[11px] text-[#555B66]"
+                    className="mono rounded border border-[#E8EBF0] bg-white px-2 py-0.5 text-[11px] text-[#697386]"
                   >
                     {cp}
                   </span>
@@ -449,20 +474,20 @@ export function CoordinatedNetworksPage({
             value={pathStart}
             onChange={(e) => setPathStart(e.target.value)}
             placeholder="Start ACCT_* or CP_*"
-            className="mono rounded border border-[#E5E3DE] px-2.5 py-1.5"
+            className="mono rounded border border-[#E8EBF0] px-2.5 py-1.5"
           />
           <input
             type="text"
             value={pathEnd}
             onChange={(e) => setPathEnd(e.target.value)}
             placeholder="End ACCT_* or CP_*"
-            className="mono rounded border border-[#E5E3DE] px-2.5 py-1.5"
+            className="mono rounded border border-[#E8EBF0] px-2.5 py-1.5"
           />
           <select
             value={pathHops}
             onChange={(e) => setPathHops(Number(e.target.value))}
             aria-label="Maximum hops"
-            className="rounded border border-[#E5E3DE] px-2 py-1.5"
+            className="rounded border border-[#E8EBF0] px-2 py-1.5"
           >
             <option value={2}>Max 2 hops</option>
             <option value={3}>Max 3 hops</option>
@@ -471,7 +496,7 @@ export function CoordinatedNetworksPage({
           <button
             type="button"
             onClick={runPathSearch}
-            className="rounded border border-[#1D4E89] bg-[#1D4E89] px-3 py-1.5 font-medium text-white hover:bg-[#163D6B]"
+            className="rounded border border-[#315EFB] bg-[#315EFB] px-3 py-1.5 font-medium text-white hover:bg-[#2448D8]"
           >
             Find Path
           </button>
@@ -479,7 +504,7 @@ export function CoordinatedNetworksPage({
         {pathError && <div className="mt-3"><ErrorBanner message={pathError} /></div>}
         {pathResult && (
           <div className="mt-3 space-y-2 text-xs">
-            <p className="text-[#555B66]">
+            <p className="text-[#697386]">
               Shortest hops: <strong>{pathResult.shortest_hops ?? "None within cap"}</strong> ·
               Expanded {pathResult.nodes_expanded} nodes / {pathResult.edges_traversed} edges
               {pathResult.truncated ? " (truncated by safety cap)" : ""}
@@ -487,7 +512,7 @@ export function CoordinatedNetworksPage({
             {pathResult.paths.map((p, idx) => (
               <div
                 key={idx}
-                className="mono overflow-x-auto rounded border border-[#E5E3DE] bg-[#F7F6F3] px-3 py-2 text-[11px]"
+                className="mono overflow-x-auto rounded border border-[#E8EBF0] bg-[#F8F9FB] px-3 py-2 text-[11px]"
               >
                 {p.map((node) => `${node.id} (${node.node_type})`).join(" → ")}
               </div>

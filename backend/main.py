@@ -1057,6 +1057,23 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
             raise HTTPException(status_code=503, detail="Transactions Parquet unavailable.")
         return intel.find_bipartite_path(s_id, e_id, max_hops=max_hops)
 
+    @app.get("/api/intelligence/accounts/{account_id}/heatmap")
+    def intelligence_account_heatmap(account_id: str, request: Request) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        try:
+            aid = validate_account_id(account_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = intel.get_account_heatmap(aid)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Heatmap data unavailable.")
+        return data
+
+    @app.get("/api/intelligence/evaluation/curves")
+    def intelligence_evaluation_curves(request: Request) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        return intel.get_evaluation_curves()
+
     return app
 
 

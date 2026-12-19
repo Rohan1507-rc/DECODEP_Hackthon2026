@@ -1,9 +1,11 @@
 import { ApiError } from "./client";
 import type {
   AccountFlowResponse,
+  AccountHeatmapResponse,
   AccountIntelligenceResponse,
   AccountTimelineResponse,
   BipartitePathResponse,
+  EvaluationCurvesResponse,
   IntelligenceOverview,
   NetworkCompareResponse,
   NetworkDossierResponse,
@@ -82,4 +84,9 @@ export const intelligenceApi = {
         startId,
       )}&end_id=${encodeURIComponent(endId)}&max_hops=${maxHops}`,
     ),
+  accountHeatmap: (accountId: string) =>
+    req<AccountHeatmapResponse>(
+      `/api/intelligence/accounts/${encodeURIComponent(accountId)}/heatmap`,
+    ),
+  evaluationCurves: () => req<EvaluationCurvesResponse>("/api/intelligence/evaluation/curves"),
 };

@@ -14,6 +14,16 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          recharts: ["recharts"],
+          cytoscape: ["cytoscape"],
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

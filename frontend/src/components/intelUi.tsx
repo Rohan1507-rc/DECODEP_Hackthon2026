@@ -13,9 +13,9 @@ export function Card({
 }) {
   return (
     <BaseCard className="p-5">
-      <div className="mb-3.5">
-        <h2 className="text-sm font-semibold text-[#181A1F]">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-[#767D89]">{subtitle}</p>}
+      <div className="mb-4">
+        <h2 className="text-[14px] font-semibold tracking-[-0.015em] text-[#171923]">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-[12px] text-[#697386]">{subtitle}</p>}
       </div>
       {children}
     </BaseCard>
@@ -36,8 +36,8 @@ export function StatCard({
 
 export function NoticeBanner({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-md border border-[#C9D9EC] bg-[#EEF3F9] px-4 py-3 text-xs leading-relaxed text-[#1D4E89]">
-      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+    <div className="flex items-start gap-2.5 rounded-[10px] border border-[#C7D2FE] bg-[#EEF2FF]/80 px-4 py-3 text-xs leading-relaxed text-[#2448D8]">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#315EFB]" />
       <div>{children}</div>
     </div>
   );

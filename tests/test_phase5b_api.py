@@ -274,3 +274,14 @@ def test_phase5b_endpoints_end_to_end_and_security(tmp_path: Path) -> None:
         # 7. SQLi / traversal on account endpoints
         assert client.get("/api/intelligence/accounts/ACCT_001;DROP").status_code == 400
         assert client.get("/api/intelligence/accounts/ACCT_999999").status_code == 404
+
+        # 8. Account Day x Hour heatmap & exact ROC/PR evaluation curves
+        hm = client.get("/api/intelligence/accounts/ACCT_001/heatmap")
+        assert hm.status_code == 200
+        assert hm.json()["total_transactions"] >= 1
+        assert client.get("/api/intelligence/accounts/BAD/heatmap").status_code == 400
+
+        cv = client.get("/api/intelligence/evaluation/curves")
+        assert cv.status_code == 200
+        assert "roc_points" in cv.json()
+        assert "pr_points" in cv.json()

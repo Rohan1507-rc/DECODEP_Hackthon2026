@@ -10,13 +10,7 @@ export function Card({
   children: ReactNode;
   className?: string;
 }) {
-  return (
-    <section
-      className={`rounded-md border border-[#E5E3DE] bg-white ${className}`}
-    >
-      {children}
-    </section>
-  );
+  return <section className={`mg-card ${className}`}>{children}</section>;
 }
 
 export function MetricCard({
@@ -31,19 +25,21 @@ export function MetricCard({
   badge?: string;
 }) {
   return (
-    <div className="rounded-md border border-[#E5E3DE] bg-white px-4 py-3.5">
+    <div className="mg-card px-4 py-4 transition-colors duration-150 hover:border-[#D5DBE4]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-[#555B66]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#697386]">
           {label}
         </p>
         {badge && (
-          <span className="rounded border border-[#E5E3DE] bg-[#F7F6F3] px-1.5 py-0.5 text-[10px] font-medium text-[#555B66]">
+          <span className="rounded-full border border-[#E8EBF0] bg-[#F8F9FB] px-2 py-0.5 text-[10px] font-medium text-[#697386]">
             {badge}
           </span>
         )}
       </div>
-      <p className="mono mt-1.5 text-xl font-semibold text-[#181A1F]">{value}</p>
-      {sublabel && <p className="mt-1 text-xs text-[#767D89]">{sublabel}</p>}
+      <p className="mono mt-2 text-[22px] font-semibold leading-tight tracking-[-0.02em] text-[#171923]">
+        {value}
+      </p>
+      {sublabel && <p className="mt-1.5 text-[11.5px] leading-snug text-[#8792A2]">{sublabel}</p>}
     </div>
   );
 }
@@ -51,35 +47,35 @@ export function MetricCard({
 export function ScoreBadge({ score }: { score: number | null }) {
   if (score === null) {
     return (
-      <span className="mono rounded border border-[#E5E3DE] bg-[#F7F6F3] px-2 py-0.5 text-xs text-[#767D89]">
+      <span className="mono rounded-md border border-[#E8EBF0] bg-[#F8F9FB] px-2 py-0.5 text-xs text-[#8792A2]">
         n/a
       </span>
     );
   }
   const style =
     score >= 0.8
-      ? "border-[#E9C4C4] bg-[#FDF2F2] text-[#9B2C2C]"
+      ? "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]"
       : score >= 0.5
-        ? "border-[#F1D8A6] bg-[#FFFBEB] text-[#92400E]"
-        : "border-[#DCE1E8] bg-[#F4F6F9] text-[#334155]";
+        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
+        : "border-[#E8EBF0] bg-[#F3F5F8] text-[#475569]";
   return (
-    <span className={`mono inline-flex rounded border px-2 py-0.5 text-xs font-medium ${style}`}>
+    <span className={`mono inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${style}`}>
       {fmtScore(score)}
     </span>
   );
 }
 
 export function SourceBadge({ source }: { source: PredictionSource | null }) {
-  if (!source) return <span className="text-xs text-[#767D89]">—</span>;
+  if (!source) return <span className="text-xs text-[#8792A2]">—</span>;
   if (source === "cv_oof") {
     return (
-      <span className="inline-flex rounded border border-[#D4D6F5] bg-[#EEF2FF] px-1.5 py-0.5 text-[11px] font-medium text-[#3730A3]">
+      <span className="mono inline-flex rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-[10.5px] font-medium text-[#4338CA]">
         cv_oof
       </span>
     );
   }
   return (
-    <span className="inline-flex rounded border border-[#C9D9EC] bg-[#EEF3F9] px-1.5 py-0.5 text-[11px] font-medium text-[#1D4E89]">
+    <span className="mono inline-flex rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[10.5px] font-medium text-[#315EFB]">
       frozen_baseline_v1
     </span>
   );
@@ -87,10 +83,10 @@ export function SourceBadge({ source }: { source: PredictionSource | null }) {
 
 export function CaseStatusBadge({ status }: { status: CaseStatus }) {
   const styles: Record<CaseStatus, string> = {
-    open: "border-[#DCE1E8] bg-[#F4F6F9] text-[#334155]",
-    under_review: "border-[#C9D9EC] bg-[#EEF3F9] text-[#1D4E89]",
-    escalated: "border-[#E9C4C4] bg-[#FDF2F2] text-[#9B2C2C]",
-    cleared: "border-[#C6E6D0] bg-[#F0FDF4] text-[#166534]",
+    open: "border-[#E8EBF0] bg-[#F3F5F8] text-[#475569]",
+    under_review: "border-[#BFDBFE] bg-[#EFF6FF] text-[#315EFB]",
+    escalated: "border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]",
+    cleared: "border-[#A7F3D0] bg-[#ECFDF5] text-[#0D7A5F]",
   };
   const labels: Record<CaseStatus, string> = {
     open: "Open",
@@ -99,7 +95,9 @@ export function CaseStatusBadge({ status }: { status: CaseStatus }) {
     cleared: "Cleared",
   };
   return (
-    <span className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-medium ${styles[status]}`}>
+    <span
+      className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${styles[status]}`}
+    >
       {labels[status]}
     </span>
   );
@@ -107,11 +105,11 @@ export function CaseStatusBadge({ status }: { status: CaseStatus }) {
 
 export function FactTag({ type }: { type: "measured" | "interpretation" }) {
   return type === "measured" ? (
-    <span className="rounded border border-[#C6E6D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#166534]">
+    <span className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#0D7A5F]">
       Measured Fact
     </span>
   ) : (
-    <span className="rounded border border-[#F1D8A6] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#92400E]">
+    <span className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#B45309]">
       Interpretation
     </span>
   );
@@ -119,8 +117,16 @@ export function FactTag({ type }: { type: "measured" | "interpretation" }) {
 
 export function LoadingBlock({ label = "Loading data…" }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center rounded-md border border-[#E5E3DE] bg-white py-14 text-sm text-[#555B66]">
-      {label}
+    <div
+      className="mg-card flex flex-col items-center justify-center gap-3 px-6 py-12 text-center"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex w-full max-w-xs flex-col gap-2">
+        <div className="mg-skeleton h-2.5 w-3/4 self-center" />
+        <div className="mg-skeleton h-2.5 w-1/2 self-center" />
+      </div>
+      <p className="text-xs font-medium text-[#697386]">{label}</p>
     </div>
   );
 }
@@ -133,19 +139,19 @@ export function ErrorBlock({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-md border border-[#E9C4C4] bg-[#FDF2F2] p-4 text-sm text-[#9B2C2C]">
+    <div className="flex items-start justify-between gap-4 rounded-[10px] border border-[#FECDD3] bg-[#FFF1F2] p-4 text-sm text-[#BE123C]">
       <div className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
-          <p className="font-medium">Unable to load data</p>
-          <p className="mt-0.5 text-xs text-[#7F2424]">{message}</p>
+          <p className="font-semibold">Unable to load data</p>
+          <p className="mt-0.5 text-xs text-[#9F1239]">{message}</p>
         </div>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="rounded border border-[#E9C4C4] bg-white px-2.5 py-1 text-xs font-medium text-[#9B2C2C] hover:bg-[#FCE8E8]"
+          className="rounded-md border border-[#FECDD3] bg-white px-3 py-1 text-xs font-medium text-[#BE123C] transition-colors hover:bg-[#FFE4E6]"
         >
           Retry
         </button>
@@ -156,10 +162,12 @@ export function ErrorBlock({
 
 export function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-[#D6D3CC] bg-white px-6 py-12 text-center">
-      <Inbox className="h-6 w-6 text-[#767D89]" />
-      <p className="mt-2.5 text-sm font-medium text-[#181A1F]">{title}</p>
-      <p className="mt-1 max-w-md text-xs text-[#555B66]">{description}</p>
+    <div className="flex flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D5DBE4] bg-white px-6 py-12 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F3F5F8]">
+        <Inbox className="h-5 w-5 text-[#697386]" />
+      </div>
+      <p className="mt-3 text-sm font-semibold text-[#171923]">{title}</p>
+      <p className="mt-1 max-w-md text-xs text-[#697386]">{description}</p>
     </div>
   );
 }

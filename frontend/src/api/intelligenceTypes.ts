@@ -267,3 +267,39 @@ export interface BipartitePathResponse {
   edges_traversed: number;
   truncated: boolean;
 }
+
+export interface HeatmapCell {
+  dow: number;
+  hour: number;
+  tx_cnt: number;
+  total_amt: number;
+}
+
+export interface AccountHeatmapResponse {
+  account_id: string;
+  total_transactions: number;
+  max_cell_tx: number;
+  cells: HeatmapCell[];
+  note: string;
+}
+
+export interface EvaluationCurvesResponse {
+  available: boolean;
+  reason?: string;
+  model_id?: string;
+  run_id?: string;
+  evaluation_scope?: string;
+  n_accounts?: number;
+  n_positives?: number;
+  base_rate?: number;
+  roc_auc?: number;
+  pr_auc?: number;
+  brier_score_uncalibrated?: number;
+  recall_at_1pct?: number;
+  recall_at_5pct?: number;
+  precision_at_1pct?: number;
+  precision_at_5pct?: number;
+  roc_points: { fpr: number; tpr: number; threshold: number }[];
+  pr_points: { recall: number; precision: number }[];
+  note?: string;
+}

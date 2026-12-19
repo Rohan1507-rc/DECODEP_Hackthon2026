@@ -25,6 +25,13 @@ import duckdb
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    precision_recall_curve,
+    roc_auc_score,
+    roc_curve,
+)
 
 from aml.nfpc_cluster_risk import build_shared_cp_backbone, find_connected_components
 from aml.nfpc_flow import extract_flow_evidence_events
@@ -137,6 +144,7 @@ class IntelligenceService:
             tuple[float, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame] | None
         ) = None
         self._min2_mem_cache: tuple[float, pd.DataFrame] | None = None
+        self._curves_cache: tuple[float, dict[str, Any]] | None = None
 
     def _connect(self) -> duckdb.DuckDBPyConnection:
         con = duckdb.connect(database=":memory:")
@@ -1047,6 +1055,157 @@ class IntelligenceService:
             )
         finally:
             con.close()
+
+    def get_account_heatmap(self, account_id: str) -> dict[str, Any] | None:
+        """Compute real day-of-week (0=Sun..6=Sat) x hour (0..23) activity grid."""
+        aid = validate_account_id(account_id)
+        if not self.settings.transactions_parquet.is_file():
+            return None
+        con = self._connect()
+        try:
+            pq = _sql_quote(self.settings.transactions_parquet)
+            rows = con.execute(
+                f"""
+                SELECT
+                    extract('dow' FROM transaction_timestamp)::INT AS dow,
+                    extract('hour' FROM transaction_timestamp)::INT AS hr,
+                    count(*) AS tx_cnt,
+                    coalesce(sum(abs_amount), 0.0) AS total_amt
+                FROM read_parquet({pq})
+                WHERE account_id = ?
+                GROUP BY 1, 2
+                ORDER BY 1, 2
+                """,
+                [aid],
+            ).fetchall()
+        finally:
+            con.close()
+        cells = [
+            {
+                "dow": int(r[0]),
+                "hour": int(r[1]),
+                "tx_cnt": int(r[2]),
+                "total_amt": round(float(r[3]), 2),
+            }
+            for r in rows
+        ]
+        max_cnt = max((c["tx_cnt"] for c in cells), default=0)
+        total_tx = sum(c["tx_cnt"] for c in cells)
+        return {
+            "account_id": aid,
+            "total_transactions": total_tx,
+            "max_cell_tx": max_cnt,
+            "cells": cells,
+            "note": "Observed ledger timestamps grouped by day-of-week (Sun–Sat) and hour (00–23).",
+        }
+
+    def get_evaluation_curves(self) -> dict[str, Any]:
+        """Compute exact downsampled ROC & PR curves from real `cv_oof` + `train_labels`.
+
+        Strictly aggregate-only: NEVER returns individual account IDs, labels,
+        or test-account records. Never reconstructs curves from summary metrics.
+        """
+        now = time.monotonic()
+        with self._lock:
+            if self._curves_cache and (now - self._curves_cache[0]) < 300.0:
+                return self._curves_cache[1]
+
+        latest = self._latest_completed_run()
+        if latest is None or not self.settings.train_labels_csv.is_file():
+            return {
+                "available": False,
+                "reason": "Completed cv_oof snapshot or training labels file unavailable.",
+                "roc_points": [],
+                "pr_points": [],
+            }
+
+        con = self._connect()
+        try:
+            lbl_pq = _sql_quote(self.settings.train_labels_csv)
+            snap_pq = _sql_quote(latest["_snap_path"])
+            df = con.execute(
+                f"""
+                SELECT l.is_mule::INT AS y, r.model_score::DOUBLE AS score
+                FROM read_csv_auto({lbl_pq}) l
+                JOIN read_parquet({snap_pq}) r ON l.account_id = r.account_id
+                WHERE r.prediction_source = 'cv_oof'
+                """
+            ).df()
+        finally:
+            con.close()
+
+        if df.empty or df["y"].nunique() < 2:
+            return {
+                "available": False,
+                "reason": "Insufficient training-label classes for ROC/PR curve computation.",
+                "roc_points": [],
+                "pr_points": [],
+            }
+
+        y = df["y"].to_numpy(dtype=int)
+        s = np.clip(df["score"].to_numpy(dtype=float), 0.0, 1.0)
+        n = len(y)
+        pos = int(y.sum())
+
+        fpr, tpr, roc_thr = roc_curve(y, s)
+        prec, rec, _pr_thr = precision_recall_curve(y, s)
+
+        # Uniformly downsample preserving endpoints for fast responsive rendering.
+        def sample_indices(length: int, max_pts: int = 80) -> np.ndarray:
+            if length <= max_pts:
+                return np.arange(length)
+            return np.unique(np.linspace(0, length - 1, max_pts, dtype=int))
+
+        r_idx = sample_indices(len(fpr), 80)
+        p_idx = sample_indices(len(prec), 80)
+        roc_points = [
+            {
+                "fpr": round(float(fpr[i]), 5),
+                "tpr": round(float(tpr[i]), 5),
+                "threshold": round(float(roc_thr[i]), 4) if np.isfinite(roc_thr[i]) else 1.0,
+            }
+            for i in r_idx
+        ]
+        pr_points = [
+            {
+                "recall": round(float(rec[i]), 5),
+                "precision": round(float(prec[i]), 5),
+            }
+            for i in p_idx
+        ]
+        pr_points.sort(key=lambda pt: pt["recall"])
+
+        order = np.argsort(-s)
+        y_sorted = y[order]
+        k1 = max(1, int(round(n * 0.01)))
+        k5 = max(1, int(round(n * 0.05)))
+
+        payload = {
+            "available": True,
+            "model_id": str(latest["model_id"]),
+            "run_id": str(latest["run_id"]),
+            "evaluation_scope": "cv_oof_training_only",
+            "n_accounts": n,
+            "n_positives": pos,
+            "base_rate": round(pos / n, 6),
+            "roc_auc": round(float(roc_auc_score(y, s)), 4),
+            "pr_auc": round(float(average_precision_score(y, s)), 4),
+            "brier_score_uncalibrated": round(float(brier_score_loss(y, s)), 5),
+            "recall_at_1pct": round(float(y_sorted[:k1].sum() / pos), 4),
+            "recall_at_5pct": round(float(y_sorted[:k5].sum() / pos), 4),
+            "precision_at_1pct": round(float(y_sorted[:k1].sum() / k1), 4),
+            "precision_at_5pct": round(float(y_sorted[:k5].sum() / k5), 4),
+            "roc_points": roc_points,
+            "pr_points": pr_points,
+            "note": (
+                "Exact curves computed from out-of-fold training scores (cv_oof) only. "
+                "No individual labels or test accounts are exposed. Uncalibrated Brier "
+                "score is reported for transparency."
+            ),
+        }
+        with self._lock:
+            self._curves_cache = (now, payload)
+        return payload
 
     def render_network_markdown(self, dossier: dict[str, Any]) -> str:
         c = dossier["cluster"]

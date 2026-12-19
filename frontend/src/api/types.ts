@@ -1,4 +1,5 @@
 export type PageId =
+  | "walkthrough"
   | "overview"
   | "intelligence"
   | "detection"

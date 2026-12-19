@@ -3,6 +3,7 @@ import {
   Activity,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Database,
   FileText,
   GitBranch,
@@ -14,6 +15,7 @@ import {
   UserSearch,
 } from "lucide-react";
 import type { PageId } from "../api/types";
+import { BrandMark } from "./BrandMark";
 
 interface NavItem {
   id: PageId;
@@ -21,30 +23,85 @@ interface NavItem {
   icon: typeof LayoutDashboard;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "intelligence", label: "Intelligence Overview", icon: Sparkles },
-  { id: "detection", label: "Detection Centre", icon: Activity },
-  { id: "accounts", label: "Suspicious Accounts", icon: ShieldAlert },
-  { id: "investigation", label: "Account Investigation", icon: UserSearch },
-  { id: "flow-evidence", label: "Flow & Evidence Lab", icon: Layers },
-  { id: "network", label: "Network Explorer", icon: Network },
-  { id: "coordinated-networks", label: "Coordinated Networks", icon: GitBranch },
-  { id: "reports", label: "Investigation Reports", icon: FileText },
-  { id: "datasets", label: "Dataset Management", icon: Database },
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Start",
+    items: [
+      { id: "walkthrough", label: "Start Here (Tour)", icon: Compass },
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "Investigate",
+    items: [
+      { id: "accounts", label: "Suspicious Accounts", icon: ShieldAlert },
+      { id: "investigation", label: "Account Investigation", icon: UserSearch },
+      { id: "flow-evidence", label: "Flow & Evidence Lab", icon: Layers },
+      { id: "network", label: "Network Explorer", icon: Network },
+    ],
+  },
+  {
+    label: "Intelligence",
+    items: [
+      { id: "intelligence", label: "Intelligence Overview", icon: Sparkles },
+      { id: "coordinated-networks", label: "Coordinated Networks", icon: GitBranch },
+      { id: "detection", label: "Detection Centre", icon: Activity },
+    ],
+  },
+  {
+    label: "Governance",
+    items: [
+      { id: "reports", label: "Investigation Reports", icon: FileText },
+      { id: "datasets", label: "Dataset Management", icon: Database },
+    ],
+  },
 ];
 
-const PAGE_TITLES: Record<PageId, string> = {
-  overview: "Overview Dashboard",
-  intelligence: "Intelligence Overview",
-  detection: "Detection Centre",
-  accounts: "Suspicious Accounts",
-  investigation: "Account Investigation",
-  "flow-evidence": "Flow, Evidence & Timeline Lab",
-  network: "Network Explorer",
-  "coordinated-networks": "Coordinated Networks",
-  reports: "Investigation Reports",
-  datasets: "Dataset Management",
+const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
+  walkthrough: {
+    title: "Platform Guide",
+    subtitle: "Interactive 8-step walkthrough for judges, banking reviewers & engineers",
+  },
+  overview: {
+    title: "Overview",
+    subtitle: "Real NFPC Phase 1 dataset coverage, separate model score distributions & runs",
+  },
+  intelligence: {
+    title: "Intelligence Overview",
+    subtitle: "Five complementary detection layers: behaviour, flow, peers, networks & evidence",
+  },
+  detection: {
+    title: "Detection Centre",
+    subtitle: "Inference-only runs over frozen class-weighted baseline models",
+  },
+  accounts: {
+    title: "Suspicious Accounts",
+    subtitle: "Ranked investigation queue with strict cv_oof vs frozen_baseline_v1 separation",
+  },
+  investigation: {
+    title: "Account Investigation",
+    subtitle: "Profile, measured evidence vs interpretations, monthly activity & case notes",
+  },
+  "flow-evidence": {
+    title: "Flow & Evidence Lab",
+    subtitle: "Pass-through proximity, explain_v2 provenance, occlusion & unified timeline",
+  },
+  network: {
+    title: "Network Explorer",
+    subtitle: "Bounded bipartite ACCT_* ↔ CP_* subgraph exploration (≤250 nodes)",
+  },
+  "coordinated-networks": {
+    title: "Coordinated Networks",
+    subtitle: "Shared-counterparty candidate clusters, side-by-side comparison & 4-hop paths",
+  },
+  reports: {
+    title: "Investigation Reports",
+    subtitle: "Audit-ready Markdown, JSON & formula-safe CSV dossiers",
+  },
+  datasets: {
+    title: "Dataset Management",
+    subtitle: "Source metadata, schema validation checks & anti-leakage boundaries",
+  },
 };
 
 export function Layout({
@@ -65,100 +122,140 @@ export function Layout({
   children: ReactNode;
 }) {
   const statusStyles = {
-    ok: "bg-[#F0FDF4] text-[#166534] border-[#C6E6D0]",
-    degraded: "bg-[#FFFBEB] text-[#92400E] border-[#F1D8A6]",
-    offline: "bg-[#FDF2F2] text-[#9B2C2C] border-[#E9C4C4]",
-    loading: "bg-[#F4F6F9] text-[#555B66] border-[#DCE1E8]",
+    ok: "bg-[#ECFDF5] text-[#0D7A5F] border-[#A7F3D0]",
+    degraded: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+    offline: "bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]",
+    loading: "bg-[#F3F5F8] text-[#697386] border-[#E8EBF0]",
+  };
+  const dotColors = {
+    ok: "bg-[#0D7A5F]",
+    degraded: "bg-[#B45309]",
+    offline: "bg-[#BE123C]",
+    loading: "bg-[#8792A2]",
   };
   const statusText = {
-    ok: "API Connected",
-    degraded: "API Degraded",
-    offline: "API Offline",
-    loading: "Checking API…",
+    ok: "API Live",
+    degraded: "Degraded",
+    offline: "Offline",
+    loading: "Connecting…",
   };
+  const meta = PAGE_META[activePage];
 
   return (
-    <div className="flex min-h-screen bg-[#F7F6F3] text-[#181A1F]">
+    <div className="flex min-h-screen bg-[#F8F9FB] text-[#171923]">
       <aside
-        className={`flex shrink-0 flex-col border-r border-[#E5E3DE] bg-white transition-[width] duration-150 ${
-          collapsed ? "w-16" : "w-60"
+        className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-[#E8EBF0] bg-white transition-[width] duration-150 ${
+          collapsed ? "w-[68px]" : "w-[248px]"
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[#E5E3DE] px-3.5">
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold tracking-tight text-[#181A1F]">
-                MULEGUARD AI
-              </p>
-              <p className="truncate text-[10px] font-medium uppercase tracking-wider text-[#1D4E89]">
-                Financial Crime Desk
-              </p>
-            </div>
-          )}
+        <div className="flex h-16 items-center justify-between border-b border-[#E8EBF0] px-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark className="h-8 w-8 shrink-0" />
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-bold tracking-[-0.02em] text-[#171923]">
+                  MULEGUARD <span className="text-[#315EFB]">AI</span>
+                </p>
+                <p className="truncate text-[10px] font-medium uppercase tracking-[0.06em] text-[#697386]">
+                  Financial Intelligence
+                </p>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex h-7 w-7 items-center justify-center rounded border border-[#E5E3DE] text-[#555B66] hover:bg-[#F7F6F3]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E8EBF0] text-[#697386] transition-colors hover:bg-[#F3F5F8] hover:text-[#171923]"
           >
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 p-2" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activePage === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                title={collapsed ? item.label : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
-                  active
-                    ? "bg-[#EEF3F9] text-[#1D4E89]"
-                    : "text-[#555B66] hover:bg-[#F7F6F3] hover:text-[#181A1F]"
-                } ${collapsed ? "justify-center" : ""}`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3" aria-label="Primary navigation">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="space-y-0.5">
+              {!collapsed && (
+                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8792A2]">
+                  {group.label}
+                </p>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    title={collapsed ? item.label : undefined}
+                    className={`group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-all duration-100 ${
+                      active
+                        ? "bg-[#EEF2FF] font-semibold text-[#315EFB]"
+                        : "font-medium text-[#697386] hover:bg-[#F3F5F8] hover:text-[#171923]"
+                    } ${collapsed ? "justify-center" : ""}`}
+                  >
+                    {active && (
+                      <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#315EFB]" />
+                    )}
+                    <Icon
+                      className={`h-[16px] w-[16px] shrink-0 transition-colors ${
+                        active ? "text-[#315EFB]" : "text-[#8792A2] group-hover:text-[#171923]"
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {!collapsed && (
-          <div className="border-t border-[#E5E3DE] p-3 text-[11px] leading-relaxed text-[#767D89]">
-            <p className="font-medium text-[#555B66]">Local Workstation Mode</p>
-            <p className="mt-0.5">No auth/TLS. Scores are uncalibrated triage rankings.</p>
+          <div className="border-t border-[#E8EBF0] bg-[#F8F9FB]/70 px-3.5 py-3 text-[11px] leading-relaxed text-[#697386]">
+            <p className="font-semibold text-[#171923]">Workstation Mode</p>
+            <p className="mt-0.5 text-[#8792A2]">
+              Local only · no auth/TLS. Scores are uncalibrated triage rankings.
+            </p>
           </div>
         )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between gap-4 border-b border-[#E5E3DE] bg-white px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#E8EBF0] bg-white/95 px-6 backdrop-blur-xs">
           <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold text-[#181A1F]">
-              {PAGE_TITLES[activePage]}
+            <h1 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[#171923]">
+              {meta.title}
             </h1>
+            <p className="hidden truncate text-[12px] text-[#697386] sm:block">
+              {meta.subtitle}
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 text-xs">
-            <span className="hidden rounded border border-[#E5E3DE] bg-[#F7F6F3] px-2 py-1 font-medium text-[#555B66] sm:inline-flex">
+          <div className="flex shrink-0 items-center gap-2 text-xs">
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#E8EBF0] bg-[#F8F9FB] px-2.5 py-1 text-[11px] font-medium text-[#697386] sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#315EFB]" />
               nfpc-phase1 · INR
             </span>
             {activeModelId && (
-              <span className="mono hidden rounded border border-[#E5E3DE] bg-[#F7F6F3] px-2 py-1 text-[11px] text-[#555B66] md:inline-flex">
+              <span className="mono hidden rounded-full border border-[#E8EBF0] bg-[#F8F9FB] px-2.5 py-1 text-[11px] text-[#697386] md:inline-flex">
                 {activeModelId}
               </span>
             )}
-            <span className={`inline-flex items-center rounded border px-2 py-1 font-medium ${statusStyles[apiStatus]}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusStyles[apiStatus]}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${dotColors[apiStatus]}`} />
               {statusText[apiStatus]}
             </span>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6">{children}</main>
       </div>
     </div>
   );
