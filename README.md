@@ -1,22 +1,35 @@
 <div align="center">
 
-# MULEGUARD AI
+<img src="docs/assets/hero.webp" alt="MULEGUARD AI: HACKDAY 2.0, FIN06 Cross-Bank Mule Network Detection (Graph Demo)" width="100%">
 
-### Intelligent Financial Crime Detection & Investigation Platform
+### HACKDAY 2.0
+
+**Problem ID: FIN06: Cross-Bank Mule Network Detection (Graph Demo)**
 
 **Turning complex financial transaction data into transparent, explainable and actionable investigation intelligence.**
 
 `DETECT → ANALYZE → CONNECT → INVESTIGATE → REPORT`
 
-| Category | Stack | Mode | Team |
+| Hackathon | Problem | Category | Mode |
 | --- | --- | --- | --- |
-| Financial Crime Intelligence / RegTech | Python · DuckDB · FastAPI · React · TypeScript | NFPC Research / Local Workstation | Rohan Chaudhari · Durvesh Suryawanshi |
+| **HACKDAY 2.0** | **FIN06: Cross-Bank Mule Network Detection (Graph Demo)** | Financial Crime Intelligence / RegTech | NFPC Research / Local Workstation |
 
-[Overview](#1-project-overview) · [Results](#results-at-a-glance) · [Architecture](#5-system-architecture) · [ML Methodology](#8-machine-learning-methodology) · [Graph Intelligence](#9-graph-intelligence) · [Investigation](#10-investigation-and-explainability) · [Setup](#14-installation-and-local-setup) · [Limitations](#17-limitations-and-research-disclosures)
+| Team Member | Responsibility |
+| --- | --- |
+| **Rohan Chaudhari** | Backend, API, Database & Integration |
+| **Durvesh Suryawanshi** | Frontend, UI Dashboard & Integration |
+
+| Top-240 Mules Captured | Precision | Recall | Pooled PR-AUC | Rules Baseline Top-240 |
+| ---: | ---: | ---: | ---: | ---: |
+| **160 / 240** | **66.67%** | **60.84%** | **0.5901** | 11 / 240 |
+
+[Overview](#1-project-overview) · [Judge Tour](#judge-quick-tour-2-minutes) · [Results](#results-at-a-glance) · [Architecture](#5-system-architecture) · [ML Methodology](#8-machine-learning-methodology) · [Graph Intelligence](#9-graph-intelligence) · [Investigation](#10-investigation-and-explainability) · [Setup](#14-installation-and-local-setup) · [Limitations](#17-limitations-and-research-disclosures)
 
 </div>
 
-> **Research scope:** MULEGUARD AI is an investigation-support prototype validated retrospectively on the National Fraud Prevention Challenge (NFPC) Phase 1 dataset. It runs as a single-user local workstation application. It is not a production banking deployment or regulatory compliance system. Model outputs are uncalibrated ranking scores, not probabilities of guilt and not automated enforcement triggers.
+> **Judge quick read:** On 24,023 labelled training accounts with only 263 mule-labelled accounts, MULEGUARD AI captures **160 mules within a fixed review queue of 240 accounts** in pooled out-of-fold evaluation. We also tested whether graph reranking improves that queue. It does not: every tested graph displacement reduces capture. Graph intelligence is therefore used honestly for corroboration, relationship exploration and investigation context.
+
+> **Research scope:** MULEGUARD AI is an investigation-support prototype validated retrospectively on the National Fraud Prevention Challenge (NFPC) Phase 1 dataset. It runs as a single-user local workstation application. It is not a production banking deployment, a live cross-bank integration or a regulatory compliance system. Model outputs are uncalibrated ranking scores, not probabilities of guilt and not automated enforcement triggers.
 
 ## Results at a glance
 
@@ -34,10 +47,30 @@ Evaluated on **24,023 labelled training accounts**, including **263 mule-labelle
 
 The central finding is deliberately two-sided: supervised ML provides strong retrospective prioritisation, while current graph reranking does **not** improve fixed-budget detection. Graph intelligence is therefore positioned for relationship exploration, corroboration and investigation context.
 
+
+## Judge quick tour (2 minutes)
+
+| Time | Open this | What it proves |
+| --- | --- | --- |
+| 0:00 to 0:20 | Overview and Start Here tour | Problem, dataset scale, operating mode and workflow |
+| 0:20 to 0:50 | Detection Centre benchmark comparison | Dummy, rules, Logistic Regression, HGB and no-balances ablation under identical grouped folds |
+| 0:50 to 1:20 | Suspicious Accounts, then `ACCT_044172` | Ranked queue, monthly activity, behavioural evidence, peer context, notes and case history |
+| 1:20 to 1:45 | Network Explorer and `COMP_00001` | Bipartite account-counterparty relationships, shared counterparties and bounded graph exploration |
+| 1:45 to 2:00 | Investigation Reports | Markdown, JSON and formula-safe CSV dossier export with activity history |
+
+### Why this submission is different
+
+- **Operational metric first:** performance is reported at fixed investigator review capacities, not only as ROC-AUC.
+- **Credible baselines:** dummy, fixed rules, Logistic Regression, HGB and a balance-feature ablation use identical grouped folds.
+- **Negative graph result published:** graph reranking is shown to reduce fixed-budget capture, so graph value is claimed only where evidence supports it.
+- **Evidence discipline:** measured facts, computed indicators, model outputs and analyst interpretations are separated.
+- **No guilt by score:** ranking supports investigation; it never declares an account holder guilty.
+
 ---
 
 ## Table of contents
 
+0. [Judge quick tour](#judge-quick-tour-2-minutes)
 1. [Project overview](#1-project-overview)
 2. [Problem statement](#2-problem-statement)
 3. [Proposed solution](#3-proposed-solution)
@@ -633,10 +666,14 @@ No customers, partnerships, revenue or market-size claims are made for the curre
 
 ## 20. Team
 
-| Team member |
-| --- |
-| Rohan Chaudhari |
-| Durvesh Suryawanshi |
+| Team Member | Responsibility |
+| --- | --- |
+| **Rohan Chaudhari** | Backend, API, Database & Integration |
+| **Durvesh Suryawanshi** | Frontend, UI Dashboard & Integration |
+
+**Hackathon:** HACKDAY 2.0
+
+**Problem ID:** FIN06: Cross-Bank Mule Network Detection (Graph Demo)
 
 **Project:** MULEGUARD AI
 
