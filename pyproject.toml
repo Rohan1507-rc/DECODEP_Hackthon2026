@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mule-network-detection"
 version = "0.1.0"
-description = "Money-mule network detection: graph structure over money flow, leakage-safe."
+description = "MULEGUARD AI — An AI-assisted financial crime intelligence and mule-account detection platform for transaction analysis, behavioural risk assessment, network intelligence, and evidence-driven investigations."
 requires-python = ">=3.10"
 dependencies = [
     "pandas>=2.0",

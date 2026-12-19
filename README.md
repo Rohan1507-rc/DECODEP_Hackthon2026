@@ -1,6 +1,6 @@
 # MULEGUARD AI
 
-**Explainable, leakage-safe money-mule detection and financial crime investigation platform.**
+**An AI-assisted financial crime intelligence and mule-account detection platform for transaction analysis, behavioural risk assessment, network intelligence, and evidence-driven investigations.**
 
 MULEGUARD AI combines out-of-core DuckDB/Parquet analytics, exact Leave-One-Account-Out (LOAO) peer cohorts, coordinated shared-counterparty network discovery, provenance-tagged `explain_v2` evidence dossiers, and an institutional React + TypeScript investigation workbench — tested on the real **National Fraud Prevention Challenge (NFPC) Phase 1** dataset (`7,424,845` transactions, `40,038` accounts, `101,837` counterparties).
 

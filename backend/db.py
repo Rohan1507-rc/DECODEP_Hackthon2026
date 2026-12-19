@@ -87,6 +87,17 @@ CREATE TABLE IF NOT EXISTS case_notes (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_case_notes_account ON case_notes(account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS case_events (
+    event_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    actor      TEXT NOT NULL DEFAULT 'investigator',
+    summary    TEXT NOT NULL,
+    detail     TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_case_events_account ON case_events(account_id, created_at DESC);
 """
 
 
@@ -413,3 +424,40 @@ class MetadataStore:
             "body": body,
             "created_at": ts,
         }
+
+    def record_case_event(
+        self,
+        account_id: str,
+        event_type: str,
+        summary: str,
+        detail: str | None = None,
+        actor: str = "investigator",
+    ) -> dict:
+        ts = utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO case_events "
+                "(account_id, event_type, actor, summary, detail, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (account_id, event_type, actor, summary, detail, ts),
+            )
+            event_id = int(cur.lastrowid)
+        return {
+            "event_id": event_id,
+            "account_id": account_id,
+            "event_type": event_type,
+            "actor": actor,
+            "summary": summary,
+            "detail": detail,
+            "created_at": ts,
+        }
+
+    def list_case_events(self, account_id: str, limit: int = 100) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT event_id, account_id, event_type, actor, summary, detail, created_at "
+                "FROM case_events WHERE account_id = ? "
+                "ORDER BY created_at DESC, event_id DESC LIMIT ?",
+                (account_id, int(limit)),
+            ).fetchall()
+        return [dict(r) for r in rows]

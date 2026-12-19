@@ -1,1 +1,1 @@
-"""MULEGUARD AI FastAPI backend package (Stages 2–3)."""
+"""MULEGUARD AI FastAPI backend package."""

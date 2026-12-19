@@ -314,6 +314,11 @@ class IntelligenceService:
 
         summary: dict[str, Any] = {
             "generated_at": _utc_now(),
+            "operating_mode": (
+                "NFPC_RESEARCH"
+                if (flags["transactions_parquet"] and flags["account_features_parquet"])
+                else "SYNTHETIC_DEMONSTRATION"
+            ),
             "intelligence_ready": bool(
                 flags["flow_features_parquet"]
                 and flags["pattern_features_parquet"]
@@ -1206,6 +1211,104 @@ class IntelligenceService:
         with self._lock:
             self._curves_cache = (now, payload)
         return payload
+
+    def get_benchmarks_summary(self) -> dict[str, Any]:
+        """Return genuine ML baseline comparison + counterparty similarity benchmark."""
+        s = self.settings
+        baseline_path = s.baseline_results_json
+        sim_path = s.intelligence_dir / "counterparty_similarity_benchmark.json"
+
+        models_table: list[dict[str, Any]] = []
+        protocol: dict[str, Any] | None = None
+        if baseline_path.is_file():
+            bdata = json.loads(baseline_path.read_text(encoding="utf-8"))
+            protocol = bdata.get("protocol")
+            labels_map = {
+                "dummy_stratified": ("Dummy Stratified", "Random stratified baseline"),
+                "logreg_all_114": ("Logistic Regression (114)", "Linear L2-regularised"),
+                "hgb_all_114": ("HistGradientBoosting (All 114)", "Primary frozen model"),
+                "hgb_no_balances_108": ("HGB No Balances (108)", "Balance-ablation frozen model"),
+            }
+            for key, exp in (bdata.get("experiments") or {}).items():
+                agg = exp.get("aggregate") or exp.get("aggregate_mean_std") or exp
+                disp, role = labels_map.get(key, (key, "Baseline"))
+                models_table.append({
+                    "model_key": key,
+                    "display_name": disp,
+                    "role": role,
+                    "roc_auc": agg.get("roc_auc"),
+                    "pr_auc": agg.get("pr_auc"),
+                    "f1": agg.get("f1"),
+                    "precision_at_1pct": agg.get("precision_at_1pct"),
+                    "recall_at_1pct": agg.get("recall_at_1pct"),
+                    "precision_at_5pct": agg.get("precision_at_5pct"),
+                    "recall_at_5pct": agg.get("recall_at_5pct"),
+                    "confusion_sum": agg.get("confusion_sum"),
+                })
+
+        sim_data: dict[str, Any] | None = None
+        if sim_path.is_file():
+            sim_data = json.loads(sim_path.read_text(encoding="utf-8"))
+            rules = sim_data.get("rules_baseline_5fold_cv")
+            if rules:
+                models_table.insert(
+                    1 if models_table else 0,
+                    {
+                        "model_key": "rules_heuristic_3",
+                        "display_name": "Rules Heuristic (3 signals)",
+                        "role": "Unfitted domain rule baseline",
+                        "roc_auc": rules.get("roc_auc"),
+                        "pr_auc": rules.get("pr_auc"),
+                        "f1": rules.get("f1"),
+                        "precision_at_1pct": rules.get("precision_at_1pct"),
+                        "recall_at_1pct": rules.get("recall_at_1pct"),
+                        "precision_at_5pct": rules.get("precision_at_5pct"),
+                        "recall_at_5pct": rules.get("recall_at_5pct"),
+                        "confusion_sum": None,
+                    },
+                )
+
+        disclosures = [
+            {
+                "topic": "Transductive graph features before CV",
+                "finding": (
+                    "shared_cp_cnt, two_hop_peer_acct_cnt, and avg/max_cp_acct_degree in "
+                    "account_features.parquet were computed across all 40,038 accounts (zero "
+                    "labels used, but unlabelled test-account counterparties are visible)."
+                ),
+            },
+            {
+                "topic": "LOAO branch peer fallback (99.42%)",
+                "finding": (
+                    "39,807 / 40,038 accounts fall back from exact branch_code to "
+                    "(currency, rural_branch, product_family) under branch_min_peer_size=10 "
+                    "because NFPC median branch size is 4 accounts."
+                ),
+            },
+            {
+                "topic": "Full-window cutoff & missing IoU intervals",
+                "finding": (
+                    "train_labels.csv lacks suspicious_start/suspicious_end, so account "
+                    "features aggregate the full 2020–2025 window and temporal IoU is unavailable."
+                ),
+            },
+            {
+                "topic": "Evaluation denominator & uncalibrated scores",
+                "finding": (
+                    "Precision/recall/lift are evaluated strictly against the 24,023 training "
+                    "accounts (263 labelled mules). HGB outputs are uncalibrated triage scores."
+                ),
+            },
+        ]
+
+        return _clean_json({
+            "operating_mode": "REPRODUCIBLE_BENCHMARK",
+            "available": bool(models_table or sim_data),
+            "protocol": protocol,
+            "model_comparison": models_table,
+            "counterparty_similarity": sim_data,
+            "scientific_validity_disclosures": disclosures,
+        })
 
     def render_network_markdown(self, dossier: dict[str, Any]) -> str:
         c = dossier["cluster"]

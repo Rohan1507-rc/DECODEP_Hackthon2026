@@ -285,3 +285,26 @@ def test_phase5b_endpoints_end_to_end_and_security(tmp_path: Path) -> None:
         assert cv.status_code == 200
         assert "roc_points" in cv.json()
         assert "pr_points" in cv.json()
+
+        # 9. Case activity history (status update + note + export) & benchmarks
+        assert (
+            client.patch("/api/accounts/ACCT_001/case", json={"status": "under_review"}).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/accounts/ACCT_001/notes", json={"body": "Verified pass-through."}
+            ).status_code
+            == 201
+        )
+        assert client.get("/api/reports/ACCT_001/export?format=md").status_code == 200
+        ch = client.get("/api/accounts/ACCT_001/case-history")
+        assert ch.status_code == 200
+        ev_types = [e["event_type"] for e in ch.json()["events"]]
+        assert "CASE_STATUS_UPDATED" in ev_types
+        assert "ANALYST_NOTE_ADDED" in ev_types
+        assert "REPORT_EXPORTED" in ev_types
+
+        bm = client.get("/api/intelligence/benchmarks")
+        assert bm.status_code == 200
+        assert len(bm.json()["scientific_validity_disclosures"]) == 4

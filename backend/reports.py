@@ -197,6 +197,7 @@ def render_report_markdown(report: dict[str, Any]) -> str:
         f"# MULEGUARD AI — Investigation Report: {report['account_id']}",
         "",
         f"- **Generated (UTC):** {report['generated_at']}",
+        f"- **Operating Mode:** {report.get('operating_mode', 'NFPC RESEARCH')}",
         f"- **Dataset:** {report['dataset_id']} "
         f"(fingerprint: `{report.get('dataset_fingerprint') or 'n/a'}`)",
         f"- **Run ID:** `{report.get('run_id') or 'none'}`",
@@ -252,6 +253,13 @@ def render_report_markdown(report: dict[str, Any]) -> str:
             lines.append(f"- **{n['created_at']} ({n['author']}):** {n['body']}")
     else:
         lines.append("- No investigator notes recorded.")
+
+    if report.get("case_history"):
+        lines.extend(["", "## Investigation Activity History (Local SQLite)"])
+        for ev in report["case_history"]:
+            lines.append(
+                f"- `{ev['created_at']}` **[{ev['event_type']}]** {ev['summary']}"
+            )
 
     lines.extend(["", "## Model Limitations & Disclaimers"])
     for lim in report["limitations"]:

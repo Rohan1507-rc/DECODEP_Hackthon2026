@@ -1,4 +1,4 @@
--- Investigation queries for money-mule analysis.
+-- MULEGUARD AI — SQL investigation queries for mule-account analysis.
 --
 -- These run against a normalised transaction table `txns` with columns:
 --   ts, from_account, to_account, from_bank, to_bank, amount,

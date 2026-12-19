@@ -1,6 +1,6 @@
 # Data
 
-This project uses the IBM "Transactions for Anti-Money Laundering" dataset (synthetic,
+MULEGUARD AI's legacy synthetic baseline uses the IBM "Transactions for Anti-Money Laundering" dataset (synthetic,
 account-to-account transfers with per-transaction laundering labels and typologies).
 
 Download from Kaggle (`ealtman2019/ibm-transactions-for-anti-money-laundering-aml`) into

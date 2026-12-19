@@ -237,6 +237,9 @@ export function Layout({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 text-xs">
+            <span className="hidden items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-[10.5px] font-semibold tracking-wide text-[#315EFB] lg:inline-flex">
+              NFPC RESEARCH
+            </span>
             <span className="hidden items-center gap-1.5 rounded-full border border-[#E8EBF0] bg-[#F8F9FB] px-2.5 py-1 text-[11px] font-medium text-[#697386] sm:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-[#315EFB]" />
               nfpc-phase1 · INR

@@ -1,4 +1,4 @@
-"""Streaming behavioural intelligence features for money-mule detection.
+"""Streaming behavioural intelligence features for MULEGUARD AI.
 
 Every historical feature strictly enforces `prior_ts < ts` (no same-timestamp
 or future leakage) and is invariant to input row order. This module extends the

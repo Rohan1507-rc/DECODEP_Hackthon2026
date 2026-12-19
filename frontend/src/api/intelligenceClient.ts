@@ -4,7 +4,9 @@ import type {
   AccountHeatmapResponse,
   AccountIntelligenceResponse,
   AccountTimelineResponse,
+  BenchmarksSummaryResponse,
   BipartitePathResponse,
+  CaseHistoryResponse,
   EvaluationCurvesResponse,
   IntelligenceOverview,
   NetworkCompareResponse,
@@ -89,4 +91,9 @@ export const intelligenceApi = {
       `/api/intelligence/accounts/${encodeURIComponent(accountId)}/heatmap`,
     ),
   evaluationCurves: () => req<EvaluationCurvesResponse>("/api/intelligence/evaluation/curves"),
+  benchmarks: () => req<BenchmarksSummaryResponse>("/api/intelligence/benchmarks"),
+  caseHistory: (accountId: string) =>
+    req<CaseHistoryResponse>(
+      `/api/accounts/${encodeURIComponent(accountId)}/case-history`,
+    ),
 };

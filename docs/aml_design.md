@@ -1,4 +1,4 @@
-# Money-mule network detection: design and results
+# MULEGUARD AI — Legacy IBM-AML Graph Baseline Design & Results
 
 ## The problem
 

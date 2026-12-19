@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Play, RefreshCw } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { ModelSummary, RunRecord } from "../api/types";
+import { BenchmarksComparisonPanel } from "../components/BenchmarksComparisonPanel";
 import { EvaluationCurvesPanel } from "../components/EvaluationCurvesPanel";
 import { Card, EmptyState, ErrorBlock, LoadingBlock, SourceBadge } from "../components/ui";
 import { fmtDate, fmtInt } from "../utils/format";
@@ -315,6 +316,8 @@ export function DetectionPage({
         </div>
         <EvaluationCurvesPanel />
       </div>
+
+      <BenchmarksComparisonPanel />
     </div>
   );
 }

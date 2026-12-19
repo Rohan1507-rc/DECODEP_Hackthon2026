@@ -1,4 +1,4 @@
-"""FastAPI application for MULEGUARD AI (Stages 2–3 foundation).
+"""FastAPI application for MULEGUARD AI.
 
 Exposes health, system status, dataset metadata, frozen model registry,
 inference-only detection runs, paginated run predictions, and explicit
@@ -171,7 +171,11 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
     app = FastAPI(
         title=cfg.app_name,
         version=cfg.app_version,
-        description="Local financial-crime investigation API (Stage 2–3 foundation).",
+        description=(
+            "MULEGUARD AI — An AI-assisted financial crime intelligence and "
+            "mule-account detection platform for transaction analysis, behavioural "
+            "risk assessment, network intelligence, and evidence-driven investigations."
+        ),
         lifespan=lifespan,
     )
     app.state.run_async_jobs = run_async_jobs
@@ -697,6 +701,12 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
         if duck.get_account_features_row(account_id) is None:
             raise HTTPException(status_code=404, detail="Account not found.")
         rec = store.upsert_case(account_id, status=body.status, analyst_tag=body.analyst_tag)
+        store.record_case_event(
+            account_id,
+            event_type="CASE_STATUS_UPDATED",
+            summary=f"Case status set to '{body.status}'",
+            detail=f"analyst_tag={body.analyst_tag}" if body.analyst_tag else None,
+        )
         return CaseRecord(**rec)
 
     @app.post("/api/accounts/{account_id}/notes", response_model=NoteItem, status_code=201)
@@ -710,7 +720,31 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
         if duck.get_account_features_row(account_id) is None:
             raise HTTPException(status_code=404, detail="Account not found.")
         rec = store.add_note(account_id, body=body.body.strip(), author=body.author.strip())
+        store.record_case_event(
+            account_id,
+            event_type="ANALYST_NOTE_ADDED",
+            summary=f"Analyst note added by {body.author.strip()}",
+            detail=body.body.strip()[:120],
+            actor=body.author.strip(),
+        )
         return NoteItem(**rec)
+
+    @app.get("/api/accounts/{account_id}/case-history")
+    def get_case_history(
+        account_id: str,
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+    ) -> dict:
+        if not account_id.startswith("ACCT_") or not account_id.replace("_", "").isalnum():
+            raise HTTPException(status_code=422, detail="Invalid account_id format.")
+        store: MetadataStore = request.app.state.store
+        events = store.list_case_events(account_id, limit=limit)
+        return {
+            "account_id": account_id,
+            "label": "Investigation Activity History (Local SQLite)",
+            "total": len(events),
+            "events": events,
+        }
 
     @app.get("/api/network/subgraph", response_model=NetworkSubgraphResponse)
     def network_subgraph(
@@ -795,6 +829,19 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
         run_id: str | None = Query(default=None),
     ) -> Response:
         rep = get_report(account_id, request, run_id=run_id).model_dump()
+        store: MetadataStore = request.app.state.store
+        intel: IntelligenceService = request.app.state.intelligence
+        rep["operating_mode"] = (
+            "NFPC_RESEARCH"
+            if intel.settings.transactions_parquet.is_file()
+            else "SYNTHETIC_DEMONSTRATION"
+        )
+        rep["case_history"] = store.list_case_events(account_id, limit=25)
+        store.record_case_event(
+            account_id,
+            event_type="REPORT_EXPORTED",
+            summary=f"Exported {format.upper()} investigation report",
+        )
         safe_id = "".join(ch for ch in account_id if ch.isalnum() or ch == "_")
         if format == "json":
             return Response(
@@ -1073,6 +1120,11 @@ def create_app(settings: Settings | None = None, run_async_jobs: bool = True) ->
     def intelligence_evaluation_curves(request: Request) -> dict:
         intel: IntelligenceService = request.app.state.intelligence
         return intel.get_evaluation_curves()
+
+    @app.get("/api/intelligence/benchmarks")
+    def intelligence_benchmarks(request: Request) -> dict:
+        intel: IntelligenceService = request.app.state.intelligence
+        return intel.get_benchmarks_summary()
 
     return app
 

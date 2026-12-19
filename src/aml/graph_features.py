@@ -1,4 +1,4 @@
-"""Graph construction and features for money-mule network detection.
+"""Graph construction and streaming features for MULEGUARD AI.
 
 Two kinds of feature, kept deliberately separate, because they have different rules
 and different deployment stories:

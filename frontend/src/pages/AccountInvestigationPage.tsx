@@ -11,6 +11,8 @@ import {
 } from "recharts";
 import { ChevronLeft, ChevronRight, FileText, Network, Search } from "lucide-react";
 import { api } from "../api/client";
+import { intelligenceApi } from "../api/intelligenceClient";
+import type { CaseHistoryEvent } from "../api/intelligenceTypes";
 import type {
   AccountDossierResponse,
   CaseStatus,
@@ -53,6 +55,7 @@ export function AccountInvestigationPage({
   const [noteText, setNoteText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [caseHistory, setCaseHistory] = useState<CaseHistoryEvent[]>([]);
 
   useEffect(() => {
     setSearchInput(accountId);
@@ -92,9 +95,20 @@ export function AccountInvestigationPage({
     }
   }, [accountId, txOffset, txRevFilter]);
 
+  const loadCaseHistory = useCallback(async () => {
+    if (!accountId) return;
+    try {
+      const h = await intelligenceApi.caseHistory(accountId);
+      setCaseHistory(Array.isArray(h?.events) ? h.events : []);
+    } catch {
+      setCaseHistory([]);
+    }
+  }, [accountId]);
+
   useEffect(() => {
     void loadDossier();
-  }, [loadDossier]);
+    void loadCaseHistory();
+  }, [loadDossier, loadCaseHistory]);
 
   useEffect(() => {
     void loadTx();
@@ -109,6 +123,7 @@ export function AccountInvestigationPage({
       setCaseStatus(updated.status);
       setDossier({ ...dossier, case: updated });
       setFeedback(`Case status updated to "${updated.status}".`);
+      void loadCaseHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update case status.");
     } finally {
@@ -126,6 +141,7 @@ export function AccountInvestigationPage({
       setDossier({ ...dossier, notes: [created, ...dossier.notes] });
       setNoteText("");
       setFeedback("Investigator note saved.");
+      void loadCaseHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save note.");
     } finally {
@@ -346,6 +362,32 @@ export function AccountInvestigationPage({
                     </div>
                   ))
                 )}
+              </div>
+
+              <div className="mt-4 border-t border-[#E8EBF0] pt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#697386]">
+                  Investigation Activity History ({caseHistory.length})
+                </p>
+                <div className="mt-2 max-h-36 space-y-1.5 overflow-y-auto text-[11px]">
+                  {caseHistory.length === 0 ? (
+                    <p className="text-[#8792A2]">No recorded case events yet.</p>
+                  ) : (
+                    caseHistory.map((ev) => (
+                      <div
+                        key={ev.event_id}
+                        className="rounded border border-[#E8EBF0] bg-white px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#8792A2]">
+                          <span className="mono font-semibold text-[#315EFB]">
+                            {ev.event_type}
+                          </span>
+                          <span className="mono">{fmtDate(ev.created_at)}</span>
+                        </div>
+                        <p className="mt-0.5 text-[#171923]">{ev.summary}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </Card>
           </div>

@@ -303,3 +303,80 @@ export interface EvaluationCurvesResponse {
   pr_points: { recall: number; precision: number }[];
   note?: string;
 }
+
+export interface BenchmarkMetricStat {
+  mean: number;
+  std: number;
+}
+
+export interface ModelComparisonRow {
+  model_key: string;
+  display_name: string;
+  role: string;
+  roc_auc?: BenchmarkMetricStat | null;
+  pr_auc?: BenchmarkMetricStat | null;
+  f1?: BenchmarkMetricStat | null;
+  precision_at_1pct?: BenchmarkMetricStat | null;
+  recall_at_1pct?: BenchmarkMetricStat | null;
+  precision_at_5pct?: BenchmarkMetricStat | null;
+  recall_at_5pct?: BenchmarkMetricStat | null;
+}
+
+export interface SimilarityBudgetStats {
+  budget: number;
+  train_accounts_reviewed: number;
+  mules_identified: number;
+  precision: number;
+  recall_of_263: number;
+  lift: number;
+}
+
+export interface BenchmarksSummaryResponse {
+  operating_mode: string;
+  available: boolean;
+  protocol?: {
+    cv: string;
+    group_col: string;
+    n_splits: number;
+    train_accounts: number;
+    train_positives: number;
+  } | null;
+  model_comparison: ModelComparisonRow[];
+  counterparty_similarity?: {
+    train_accounts: number;
+    train_positives: number;
+    tiers: Record<
+      string,
+      {
+        total_edges: number;
+        total_components: number;
+        metrics: Record<
+          string,
+          {
+            top_20_clusters: SimilarityBudgetStats;
+            top_100_accounts: SimilarityBudgetStats;
+            top_240_accounts: SimilarityBudgetStats;
+          }
+        >;
+      }
+    >;
+  } | null;
+  scientific_validity_disclosures: { topic: string; finding: string }[];
+}
+
+export interface CaseHistoryEvent {
+  event_id: number;
+  account_id: string;
+  event_type: string;
+  actor: string;
+  summary: string;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface CaseHistoryResponse {
+  account_id: string;
+  label: string;
+  total: number;
+  events: CaseHistoryEvent[];
+}

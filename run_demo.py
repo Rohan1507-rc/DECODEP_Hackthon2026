@@ -1,4 +1,4 @@
-"""End-to-end mule-network demo: graph, leakage-safe features, network surfacing.
+"""MULEGUARD AI legacy IBM-AML demo: graph, leakage-safe features, network surfacing.
 
 Runs on the real IBM-AML data if present at data/aml/HI-Small_Trans.csv, else on a
 schema-faithful mock so it works with no download.

@@ -183,7 +183,8 @@ def build_shared_cp_backbone(
                 a.account_id AS account_a,
                 b.account_id AS account_b,
                 count(*) AS shared_cp_cnt,
-                sum(1.0 / ln(c.c_deg::DOUBLE)) AS adamic_adar
+                sum(1.0 / ln(c.c_deg::DOUBLE)) AS adamic_adar,
+                sum(1.0 / c.c_deg::DOUBLE) AS resource_allocation
             FROM bip a
             JOIN cp_deg c ON a.counterparty_id = c.counterparty_id
             JOIN bip b ON a.counterparty_id = b.counterparty_id
@@ -197,7 +198,8 @@ def build_shared_cp_backbone(
             p.shared_cp_cnt,
             p.shared_cp_cnt::DOUBLE
                 / nullif((da.a_deg + db.a_deg - p.shared_cp_cnt), 0) AS jaccard,
-            p.adamic_adar
+            p.adamic_adar,
+            p.resource_allocation
             {same_branch_select}
         FROM pairs p
         JOIN acct_deg da ON p.account_a = da.account_id
@@ -208,7 +210,14 @@ def build_shared_cp_backbone(
     ).df()
 
     if edges_df.empty:
-        empty_cols = ["account_a", "account_b", "shared_cp_cnt", "jaccard", "adamic_adar"]
+        empty_cols = [
+            "account_a",
+            "account_b",
+            "shared_cp_cnt",
+            "jaccard",
+            "adamic_adar",
+            "resource_allocation",
+        ]
         if accounts_view:
             empty_cols.append("same_branch")
         return (
